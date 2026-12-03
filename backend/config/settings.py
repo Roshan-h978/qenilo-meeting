@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "api",
     "accounts",
     "meetings",
+    "learning",
 ]
 
 MIDDLEWARE = [
@@ -158,4 +159,9 @@ TIME_ZONE = os.getenv("DJANGO_TIME_ZONE", "Asia/Kathmandu")
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = Path(os.getenv("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
+# Lesson uploads are streamed to a temporary file instead of being held in memory.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

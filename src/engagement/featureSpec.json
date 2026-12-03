@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "windowSeconds": 10,
+  "features": [
+    "face_ratio",
+    "head_away_ratio",
+    "gaze_off_ratio",
+    "eyes_closed_ratio",
+    "yaw_dev_mean",
+    "pitch_dev_mean",
+    "blink_rate",
+    "head_motion"
+  ],
+  "classes": ["disengaged", "partially_engaged", "engaged"],
+  "thresholds": {
+    "headYawDegrees": 25,
+    "headPitchDegrees": 20,
+    "gazeOffset": 0.35,
+    "eyeClosedRatio": 0.75,
+    "blinkScore": 0.5,
+    "minFaceRatio": 0.5
+  },
+  "defaultBaseline": {
+    "yaw": 0,
+    "pitch": 0,
+    "ear": 0.28,
+    "gazeH": 0,
+    "gazeV": 0
+  }
+}

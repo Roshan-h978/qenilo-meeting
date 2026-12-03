@@ -1,8 +1,8 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import Client, TestCase
-from django.test import override_settings
-from unittest.mock import patch
+from django.test import Client, TestCase, override_settings
 
 User = get_user_model()
 

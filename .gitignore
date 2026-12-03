@@ -7,3 +7,7 @@ backend/.env
 .env.local
 __pycache__/
 *.py[cod]
+backend/media/
+ml/.venv/
+ml/data/
+dist/

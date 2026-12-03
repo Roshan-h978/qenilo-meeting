@@ -8,14 +8,13 @@ from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework import serializers
 from rest_framework.throttling import SimpleRateThrottle
 
-from accounts.models import ExternalIdentity
+from accounts.models import ExternalIdentity, user_role
 from accounts.serializers import RegistrationSerializer
 
 User = get_user_model()
@@ -48,7 +47,7 @@ class SignInSerializer(serializers.Serializer):
 
 
 def user_data(user):
-    return {"id": user.pk, "username": user.username, "email": user.email}
+    return {"id": user.pk, "username": user.username, "email": user.email, "role": user_role(user)}
 
 
 @ensure_csrf_cookie

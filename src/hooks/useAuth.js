@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { blockedRequestMessage } from '../lib/api.js';
+
 async function readResponse(response) {
-  const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
+  const data = response.status === 204 ? {} : await response.json().catch(() => null);
   if (!response.ok) {
-    const detail = data.detail || Object.values(data).flat().find(value => typeof value === 'string');
-    throw new Error(detail || 'The request could not be completed.');
+    if (data === null && response.status === 403) throw new Error(blockedRequestMessage());
+    const detail = data?.detail || Object.values(data || {}).flat().find(value => typeof value === 'string');
+    throw new Error(detail || `The request could not be completed (error ${response.status}).`);
   }
-  return data;
+  return data || {};
 }
 
 export default function useAuth() {

@@ -1,0 +1,7 @@
+mediapipe>=0.10.14
+opencv-python>=4.9
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.5
+skl2onnx>=1.17
+onnx>=1.16

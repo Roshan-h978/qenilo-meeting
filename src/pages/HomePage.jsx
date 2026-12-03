@@ -5,7 +5,7 @@ import PageHeader from '../components/PageHeader.jsx';
 
 export default function HomePage({ navigation, onStartMeeting, onStartInstantMeeting, onJoinMeeting, instantBusy, joinCode, onJoinCodeChange, meetingTitle, onMeetingTitleChange, onGoHome, toast, accountError }) {
   return <div className="app-shell"><main className="dashboard-main">
-    <PageHeader {...navigation} onHome={onGoHome} activePage="home"/>
+    <PageHeader {...navigation} activePage="meetings"/>
     <div className="dashboard-content">
       <section className="welcome-row"><div><div className="eyebrow">QENILO VIDEO MEETINGS</div><h1>Make room for<br/><span>good work.</span></h1><p>Prepare a meeting workspace and capture what comes next.</p></div><div className="welcome-art" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-core"><Brand compact/></div><span className="art-dot dot-a"/><span className="art-dot dot-b"/><span className="art-dot dot-c"/></div></section>
       <section className="action-grid">

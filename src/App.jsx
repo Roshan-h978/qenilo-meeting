@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import CalendarPage from './pages/CalendarPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import MeetingPage from './pages/MeetingPage.jsx';
@@ -13,9 +13,23 @@ import useRooms from './hooks/useRooms.js';
 import useRealtimeRoom from './hooks/useRealtimeRoom.js';
 import SignInPage from './pages/SignInPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
+import useHashRoute from './hooks/useHashRoute.js';
+import CourseEditorPage from './learning/CourseEditorPage.jsx';
+import CoursePage from './learning/CoursePage.jsx';
+import LandingPage from './learning/LandingPage.jsx';
+import LearnPage from './learning/LearnPage.jsx';
+import LessonAnalyticsPage from './learning/LessonAnalyticsPage.jsx';
+import LiveClassPage from './learning/LiveClassPage.jsx';
+import StudyPage from './learning/StudyPage.jsx';
+import SummaryPage from './learning/SummaryPage.jsx';
+import TeachPage from './learning/TeachPage.jsx';
+import { Loading } from './learning/ui.jsx';
 
 function App() {
-  const [page, setPage] = useState('home');
+  const [route, navigate] = useHashRoute();
+  const page = route.name;
+  const setPage = navigate;
+  const [returnTo, setReturnTo] = useState(null);
   const [meetingTitleDraft, setMeetingTitleDraft] = useState('');
   const [pendingMeetingTitle, setPendingMeetingTitle] = useState('');
   const [pendingInstantMeeting, setPendingInstantMeeting] = useState(false);
@@ -53,7 +67,7 @@ function App() {
   const createInstantMeeting = async title => {
     const room = await rooms.createRoom(title);
     if (!room) {
-      setPage('home');
+      setPage('meetings');
       return false;
     }
     setInstantRoom(room);
@@ -63,7 +77,7 @@ function App() {
     }
     await rooms.leaveRoom(room.code);
     setInstantRoom(null);
-    setPage('home');
+    setPage('meetings');
     return false;
   };
 
@@ -106,7 +120,13 @@ function App() {
   };
 
   const continueAfterAuthentication = async () => {
-    setPage('home');
+    if (returnTo) {
+      const target = returnTo;
+      setReturnTo(null);
+      navigate(target.name, target.params, { replace: true });
+      return;
+    }
+    setPage(pendingJoinCode || pendingInstantMeeting || pendingMeetingTitle.trim() ? 'meetings' : 'home');
     if (pendingJoinCode) {
       const code = pendingJoinCode;
       setPendingJoinCode('');
@@ -150,7 +170,7 @@ function App() {
 
   const finishMeeting = () => {
     meeting.finish();
-    setPage('home');
+    setPage('meetings');
     setPeopleOpen(false);
     if (instantRoom) rooms.leaveRoom(instantRoom.code);
     setInstantRoom(null);
@@ -177,17 +197,61 @@ function App() {
     setPeopleOpen(value => !value);
   };
 
+  const openSignIn = () => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); auth.clearError(); setPage('sign-in'); };
+  const role = auth.user?.role;
+  const teaches = role === 'instructor' || role === 'admin';
+  const learningPages = new Set(['learn', 'course', 'study', 'summary', 'teach', 'course-editor', 'live-class', 'lesson-analytics']);
+  const teachingPages = new Set(['teach', 'course-editor', 'live-class', 'lesson-analytics']);
+
+  // Learning pages need an account; teaching pages need an instructor account.
+  useEffect(() => {
+    if (auth.loading) return;
+    if (learningPages.has(page) && !auth.user) {
+      setReturnTo(route);
+      auth.clearError();
+      navigate('sign-in', {}, { replace: true });
+    } else if (teachingPages.has(page) && auth.user && !teaches) {
+      navigate('learn', {}, { replace: true });
+    } else if (page === 'home' && auth.user) {
+      navigate(teaches ? 'teach' : 'learn', {}, { replace: true });
+    } else if (page === 'meeting' && !meeting.title) {
+      navigate('meetings', {}, { replace: true });
+    } else if ((page === 'sign-in' || page === 'register') && auth.user && !auth.busy && !returnTo && !pendingInstantMeeting && !pendingJoinCode && !pendingMeetingTitle) {
+      navigate(teaches ? 'teach' : 'learn', {}, { replace: true });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, auth.loading, auth.user, teaches]);
+
   const navigation = {
     onHome: () => setPage('home'),
+    onOpenLearn: () => setPage('learn'),
+    onOpenTeach: () => setPage('teach'),
+    onOpenMeetings: () => setPage('meetings'),
     onOpenRecent: () => setPage('recent'),
     onOpenCalendar: () => setPage('calendar'),
     onOpenSettings: () => setPage('settings'),
-    onOpenSignIn: () => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); auth.clearError(); setPage('sign-in'); },
+    onOpenSignIn: openSignIn,
     onSignOut: async () => { if (await auth.signOut()) setPage('home'); },
     signingOut: auth.busy,
     username: auth.user?.username,
+    role,
     upcomingCount: calendar.meetings.length,
   };
+  const learningProps = { navigation, navigate, toast, onToast: setToast };
+
+  if (auth.loading && (learningPages.has(page) || page === 'home')) {
+    return <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading label="Opening QENILO…"/></div></main></div>;
+  }
+
+  if (page === 'learn') return <LearnPage {...learningProps} username={auth.user?.username}/>;
+  if (page === 'course') return <CoursePage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/>;
+  if (page === 'study') return <StudyPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/>;
+  if (page === 'summary') return <SummaryPage key={route.params.sessionId} sessionId={route.params.sessionId} {...learningProps}/>;
+  if (page === 'teach' && teaches) return <TeachPage {...learningProps}/>;
+  if (page === 'course-editor' && teaches) return <CourseEditorPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/>;
+  if (page === 'live-class' && teaches) return <LiveClassPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/>;
+  if (page === 'lesson-analytics' && teaches) return <LessonAnalyticsPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/>;
+  if (page === 'home') return <LandingPage navigation={navigation} onSignIn={openSignIn} onRegister={() => { auth.clearError(); setPage('register'); }}/>;
 
   if (page === 'sign-in') {
     const authProps = {
@@ -196,7 +260,7 @@ function App() {
       busy: auth.busy,
       onRetry: auth.refreshSession,
     };
-    return <SignInPage {...authProps} onSignIn={finishSignIn} onGoogleSignIn={finishGoogleSignIn} googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID} onRegister={() => { auth.clearError(); setPage('register'); }} onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setPage('home'); }} />;
+    return <SignInPage {...authProps} onSignIn={finishSignIn} onGoogleSignIn={finishGoogleSignIn} googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID} onRegister={() => { auth.clearError(); setPage('register'); }} onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }} />;
   }
 
   if (page === 'register') return <RegisterPage
@@ -208,7 +272,7 @@ function App() {
     onGoogleSignIn={finishGoogleSignIn}
     googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
     onSignIn={() => { auth.clearError(); setPage('sign-in'); }}
-    onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setPage('home'); }}
+    onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }}
   />;
 
   if (page === 'calendar') return <CalendarPage
@@ -226,7 +290,7 @@ function App() {
 
   if (page === 'recent') return <RecentMeetingsPage
     navigation={navigation}
-    onBack={() => setPage('home')}
+    onBack={() => setPage('meetings')}
     meetings={meeting.history}
     onOpenRoom={(title, outcomes) => openMeeting(title, outcomes)}
     onRemoveMeeting={id => {
@@ -238,6 +302,8 @@ function App() {
 
   if (page === 'settings') return <SettingsPage
     navigation={navigation}
+    onToast={setToast}
+    toast={toast}
     displayName={settings.displayName}
     onDisplayNameChange={displayName => setSettings(current => ({ ...current, displayName }))}
     microphoneOn={settings.microphoneOn}
@@ -299,7 +365,6 @@ function App() {
     instantBusy={rooms.busy}
     meetingTitle={meetingTitleDraft}
     onMeetingTitleChange={setMeetingTitleDraft}
-    onGoHome={() => setPage('home')}
     accountError={auth.error}
     toast={toast}
   />;

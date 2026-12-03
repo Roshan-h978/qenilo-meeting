@@ -2,15 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
 import Icon from './Icon.jsx';
 
-export default function PageHeader({ onHome, activePage, upcomingCount = 0, username, onOpenRecent, onOpenCalendar, onOpenSettings, onOpenSignIn, onSignOut, signingOut }) {
+export default function PageHeader({ onHome, activePage, upcomingCount = 0, username, role, onOpenLearn, onOpenTeach, onOpenMeetings, onOpenRecent, onOpenCalendar, onOpenSettings, onOpenSignIn, onSignOut, signingOut }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef(null);
+  const teaches = role === 'instructor' || role === 'admin';
   const links = [
-    { id: 'home', label: 'Meetings', icon: 'video', onClick: onHome },
+    username && { id: 'learn', label: 'Learn', icon: 'learn', onClick: onOpenLearn },
+    teaches && { id: 'teach', label: 'Teach', icon: 'book', onClick: onOpenTeach },
+    { id: 'meetings', label: 'Meetings', icon: 'video', onClick: onOpenMeetings },
     { id: 'recent', label: 'Recent', icon: 'clock', onClick: onOpenRecent },
     { id: 'calendar', label: 'Calendar', icon: 'calendar', onClick: onOpenCalendar, count: upcomingCount },
-  ];
+  ].filter(Boolean);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -60,7 +63,7 @@ export default function PageHeader({ onHome, activePage, upcomingCount = 0, user
           <span className="nav-user-avatar" aria-hidden="true">{username.trim().charAt(0).toUpperCase()}</span><span className="nav-user-name">{username}</span><span className="nav-profile-chevron" aria-hidden="true">⌄</span>
         </button>
         {profileOpen && <div className="nav-profile-menu" id="qenilo-profile-menu">
-          <div className="nav-profile-summary"><span>Signed in as</span><strong>{username}</strong></div>
+          <div className="nav-profile-summary"><span>Signed in as {teaches ? 'instructor' : 'student'}</span><strong>{username}</strong></div>
           <button className="nav-profile-item" type="button" aria-current={activePage === 'settings' ? 'page' : undefined} onClick={() => { setProfileOpen(false); onOpenSettings?.(); }}><Icon name="settings" size={17}/><span>Settings</span></button>
           <button className="nav-profile-item" type="button" onClick={() => { setProfileOpen(false); onOpenSignIn?.(); }}>Switch account</button>
           <button className="nav-profile-item is-danger" type="button" onClick={onSignOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>

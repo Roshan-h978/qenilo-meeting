@@ -1,0 +1,269 @@
+/* QENILO bright theme: white surfaces, blue as the main colour and green as the accent.
+   Loaded after App.css and glass.css, so it overrides their dark palette. The video call room keeps a
+   dark stage (see the end of this file) because faces and screen shares read best on dark. */
+
+:root {
+  color-scheme: light;
+  --q-bg: #f4f7fd;
+  --q-surface: #ffffff;
+  --q-surface-2: #f6f9ff;
+  --q-line: #e1e8f5;
+  --q-line-strong: #c8d5ee;
+  --q-ink: #0e1a3a;
+  --q-ink-2: #34405f;
+  --q-muted: #5d6985;
+  --q-blue: #2563eb;
+  --q-blue-strong: #1d4ed8;
+  --q-blue-soft: #e8f0ff;
+  --q-blue-ring: rgba(37, 99, 235, .28);
+  --q-green: #16a34a;
+  --q-green-text: #15803d;
+  --q-green-soft: #e6f7ed;
+  --q-red: #dc2626;
+  --q-red-soft: #fdecec;
+  --q-shadow-sm: 0 1px 2px rgba(14, 26, 58, .06), 0 2px 8px rgba(14, 26, 58, .04);
+  --q-shadow: 0 1px 2px rgba(14, 26, 58, .05), 0 12px 32px rgba(37, 70, 160, .08);
+  --q-shadow-lg: 0 24px 60px rgba(37, 70, 160, .16);
+  --glass-ink: var(--q-ink);
+  --glass-muted: var(--q-muted);
+  --glass-border: var(--q-line);
+  --glass-surface: var(--q-surface);
+  --glass-shadow: var(--q-shadow);
+  font-family: 'DM Sans Variable', 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--q-ink);
+  background: var(--q-bg);
+}
+
+body { color: var(--q-ink); background: var(--q-bg); }
+h1, h2, h3, .brand, .welcome-row h1, .learn-title h1 { font-family: 'Manrope Variable', Manrope, system-ui, sans-serif; }
+::selection { background: #cfe0ff; color: var(--q-ink); }
+
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible,
+.nav-link:focus-visible, .nav-profile-trigger:focus-visible, .nav-profile-item:focus-visible, .settings-side-link:focus-visible {
+  outline: 3px solid var(--q-blue-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- Page background ---------- */
+.app-shell,
+.auth-screen {
+  color: var(--q-ink);
+  background:
+    radial-gradient(ellipse at 8% -6%, rgba(37, 99, 235, .13), transparent 34rem),
+    radial-gradient(ellipse at 96% 8%, rgba(22, 163, 74, .09), transparent 30rem),
+    var(--q-bg);
+}
+.app-shell::before { background: radial-gradient(circle, rgba(37, 99, 235, .16), transparent 70%); }
+.app-shell::after { background: radial-gradient(circle, rgba(22, 163, 74, .12), transparent 72%); }
+.auth-screen::before { background: radial-gradient(circle, rgba(22, 163, 74, .14), transparent 72%); }
+.dashboard-main { color: var(--q-ink); }
+
+/* ---------- Top bar and navigation ---------- */
+.dashboard-topbar,
+.page-header {
+  border-bottom: 1px solid var(--q-line);
+  background: rgba(255, 255, 255, .86);
+  box-shadow: 0 1px 0 rgba(14, 26, 58, .02), 0 6px 24px rgba(37, 70, 160, .05);
+}
+.dashboard-topbar .brand, .page-header .brand, .auth-topbar .brand, .auth-brand-home .brand, .brand { color: var(--q-ink); }
+.brand-mark { color: var(--q-blue); filter: none; }
+.brand-home-button:hover .brand { color: var(--q-blue); }
+
+.nav-links { border: 0; background: transparent; box-shadow: none; }
+.nav-link { color: var(--q-muted); background: transparent; }
+.nav-link:hover { color: var(--q-ink); background: transparent; }
+.nav-link::after { background: var(--q-blue); }
+.nav-link.is-active, .nav-link.is-active:hover { color: var(--q-blue); background: transparent; box-shadow: none; }
+.nav-count, .nav-link.is-active .nav-count { border: 0; background: var(--q-green-soft); color: var(--q-green-text); }
+
+.nav-signin, .signin-nav-button, .signin-nav-button:hover {
+  border: 1px solid var(--q-blue);
+  background: var(--q-blue);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, .25);
+}
+.nav-signin:hover { background: var(--q-blue-strong); }
+
+.nav-profile-trigger { border-color: var(--q-line); background: var(--q-surface); color: var(--q-ink-2); }
+.nav-profile-trigger:hover, .nav-profile-trigger[aria-expanded="true"], .nav-profile-trigger.is-active { border-color: var(--q-line-strong); background: var(--q-surface-2); }
+.nav-profile-chevron { color: var(--q-muted); }
+.nav-user, .nav-user-name { color: var(--q-ink-2); }
+.nav-user-avatar { border: 0; background: linear-gradient(145deg, #3b82f6, #1d4ed8); color: #fff; }
+.nav-profile-menu { border: 1px solid var(--q-line); background: var(--q-surface); box-shadow: var(--q-shadow-lg); }
+.nav-profile-summary { border-bottom-color: var(--q-line); }
+.nav-profile-summary span { color: var(--q-muted); }
+.nav-profile-summary strong { color: var(--q-ink); }
+.nav-profile-item { color: var(--q-ink-2); }
+.nav-profile-item:hover, .nav-profile-item[aria-current="page"] { background: var(--q-blue-soft); color: var(--q-blue-strong); }
+.nav-profile-item.is-danger { border-top-color: var(--q-line); color: var(--q-red); }
+.nav-profile-item.is-danger:hover { background: var(--q-red-soft); color: var(--q-red); }
+
+.nav-mobile-toggle { border: 1px solid var(--q-line); background: var(--q-surface); color: var(--q-ink); }
+.nav-mobile-toggle:hover { background: var(--q-surface-2); }
+
+@media (max-width: 960px) {
+  .nav-links { border: 1px solid var(--q-line); background: var(--q-surface); box-shadow: var(--q-shadow-sm); }
+  .nav-link, .nav-link.is-active, .nav-link.is-active:hover { color: var(--q-ink-2); }
+  .nav-link:hover { background: var(--q-surface-2); }
+  .nav-link.is-active, .nav-link.is-active:hover { border-color: transparent; background: var(--q-blue-soft); color: var(--q-blue-strong); box-shadow: inset 3px 0 var(--q-blue); }
+  .nav-account { border-top-color: var(--q-line); }
+  .nav-account-link { border-color: var(--q-line); background: var(--q-surface); color: var(--q-ink-2); }
+}
+
+/* ---------- Headings, hero art ---------- */
+.eyebrow, .settings-breadcrumb { color: var(--q-blue); letter-spacing: 1.6px; }
+.welcome-row h1, .calendar-intro h1, .settings-titlebar h1 { color: var(--q-ink); }
+.welcome-row h1 span, .landing-hero h1 span, .auth-showcase-copy h2 span { color: var(--q-blue); }
+.welcome-row p, .calendar-intro p, .calendar-section-title p { color: var(--q-muted); }
+.orbit, .auth-orbit { border-color: rgba(37, 99, 235, .25); }
+.orbit-two, .auth-orbit-two { border-color: rgba(22, 163, 74, .3); }
+.art-core, .auth-showcase-core {
+  background: linear-gradient(145deg, #ffffff, #e8f0ff);
+  color: var(--q-blue);
+  box-shadow: 0 18px 44px rgba(37, 99, 235, .22), inset 0 1px 0 #fff;
+}
+.art-dot, .auth-showcase-art i { background: var(--q-green); box-shadow: 0 0 14px rgba(22, 163, 74, .45); }
+.dot-b { background: var(--q-blue); }
+
+/* ---------- Cards (meetings home, calendar, recent, settings) ---------- */
+.action-card, .schedule-card, .schedule-list-card, .recent-list-card, .settings-card {
+  border: 1px solid var(--q-line);
+  background: var(--q-surface);
+  background-image: none;
+  color: var(--q-ink);
+  box-shadow: var(--q-shadow);
+}
+.action-card:hover, .schedule-card:hover, .schedule-list-card:hover, .recent-list-card:hover, .settings-card:hover {
+  border-color: var(--q-line-strong);
+  box-shadow: var(--q-shadow-lg);
+}
+.primary-action {
+  border-color: transparent;
+  background: linear-gradient(135deg, #2563eb, #1e40af);
+  background-image: linear-gradient(135deg, #2563eb, #1e40af);
+  color: #fff;
+}
+.primary-action p, .primary-action small { color: rgba(255, 255, 255, .82); }
+.secondary-action { background: var(--q-surface); color: var(--q-ink); }
+.action-card p, .action-card small, .secondary-action p, .secondary-action small,
+.schedule-action small, .instant-meeting-action small, .join-meeting-action small { color: var(--q-muted); }
+.schedule-action > svg, .instant-meeting-action > svg { color: var(--q-blue); }
+
+.action-icon, .calendar-icon, .settings-icon, .recent-icon, .date-block, .empty-calendar-icon {
+  border: 0;
+  background: var(--q-blue-soft);
+  color: var(--q-blue);
+  box-shadow: none;
+}
+.light-icon { background: rgba(255, 255, 255, .18); color: #fff; }
+.dark-icon { background: var(--q-blue-soft); color: var(--q-blue); }
+.date-block span { color: var(--q-blue-strong); }
+
+.session-title-form input, .join-meeting-form input, .schedule-form input, .settings-field input {
+  border: 1px solid var(--q-line-strong);
+  background: #fff;
+  color: var(--q-ink);
+  color-scheme: light;
+}
+.session-title-form input::placeholder, .join-meeting-form input::placeholder { color: #8a94ad; }
+.primary-action .session-title-form input { border-color: rgba(255, 255, 255, .4); background: rgba(255, 255, 255, .14); color: #fff; }
+.primary-action .session-title-form input::placeholder { color: rgba(255, 255, 255, .72); }
+.session-title-form input:focus, .join-meeting-form input:focus, .schedule-form input:focus, .settings-field input:focus {
+  border-color: var(--q-blue);
+  outline: 0;
+  box-shadow: 0 0 0 4px var(--q-blue-ring);
+}
+.session-title-form button, .join-meeting-form button, .schedule-submit, .open-room-button {
+  border: 1px solid var(--q-blue);
+  background: var(--q-blue);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, .22);
+}
+.primary-action .session-title-form button { border-color: #fff; background: #fff; color: var(--q-blue-strong); }
+.join-meeting-form button:hover:not(:disabled), .schedule-submit:hover, .open-room-button:hover, .session-title-form button:hover { background: var(--q-blue-strong); color: #fff; }
+.primary-action .session-title-form button:hover { background: var(--q-blue-soft); color: var(--q-blue-strong); }
+
+.calendar-nav-button { border-color: var(--q-line); background: var(--q-surface); color: var(--q-ink-2); box-shadow: var(--q-shadow-sm); }
+.calendar-nav-button:hover { border-color: var(--q-line-strong); background: var(--q-surface-2); color: var(--q-ink); }
+.calendar-nav-button span, .schedule-count { background: var(--q-green-soft); color: var(--q-green-text); }
+
+.schedule-form label, .settings-field { color: var(--q-ink-2); }
+.scheduled-item, .recent-item, .preference-row, .outcomes-intro { border-color: var(--q-line); }
+.scheduled-copy strong, .recent-copy strong, .settings-heading h2, .preference-row strong, .calendar-section-title h2 { color: var(--q-ink); }
+.scheduled-copy span, .recent-copy span, .settings-heading p, .preference-row > div > span, .schedule-empty > span, .recent-empty > span, .calendar-note, .dashboard-footer { color: var(--q-muted); }
+.recent-empty button { border-color: var(--q-line); background: var(--q-surface); color: var(--q-blue); }
+.recent-empty button:hover { background: var(--q-blue-soft); }
+.remove-recent-button { border-color: var(--q-line); background: var(--q-surface); color: var(--q-muted); }
+.remove-recent-button:hover { border-color: #f5b5b5; background: var(--q-red-soft); color: var(--q-red); }
+.dashboard-footer i { background: var(--q-green); box-shadow: 0 0 10px rgba(22, 163, 74, .4); }
+
+.setting-switch { border-color: var(--q-line-strong); background: #e6ebf5; }
+.setting-switch span { background: #fff; box-shadow: 0 1px 4px rgba(14, 26, 58, .25); }
+.setting-switch.is-on { border-color: var(--q-green); background: var(--q-green); }
+.setting-switch.is-on span { background: #fff; }
+
+/* ---------- Settings ---------- */
+.settings-titlebar h1 { color: var(--q-ink); }
+.settings-save-state { color: var(--q-green-text); }
+.settings-save-state svg { color: var(--q-green); }
+.settings-workspace { border: 1px solid var(--q-line); background: var(--q-surface); box-shadow: var(--q-shadow); }
+.settings-sidebar { border-color: var(--q-line); background: var(--q-surface-2); }
+.settings-side-link { color: var(--q-muted); }
+.settings-side-link:hover { background: var(--q-blue-soft); color: var(--q-ink); }
+.settings-side-link.is-active { border-color: transparent; background: var(--q-blue-soft); color: var(--q-blue-strong); }
+.settings-panel-heading { border-bottom-color: var(--q-line); }
+.settings-panel-heading h2, .settings-panel .preference-row strong { color: var(--q-ink); }
+.settings-panel-heading p, .settings-footnote { color: var(--q-muted); }
+
+/* ---------- Toast ---------- */
+.toast { border: 1px solid #bfe9cf; background: #fff; color: var(--q-ink); box-shadow: var(--q-shadow-lg); font-size: 13px; }
+.toast svg { color: var(--q-green); }
+
+/* ---------- Sign-in and registration ---------- */
+.auth-screen { color: var(--q-ink); }
+.auth-layout { border: 1px solid var(--q-line); background: var(--q-surface); box-shadow: var(--q-shadow-lg); }
+.auth-showcase {
+  background:
+    radial-gradient(ellipse at 85% 90%, rgba(22, 163, 74, .35), transparent 22rem),
+    linear-gradient(150deg, #2563eb, #1e3a8a);
+  color: #fff;
+}
+.auth-showcase-copy .eyebrow, .auth-showcase-copy h2, .auth-showcase-caption { color: #fff; }
+.auth-showcase-copy h2 span { color: #bbf7d0; }
+.auth-showcase-copy p { color: rgba(255, 255, 255, .82); }
+.auth-showcase .auth-orbit { border-color: rgba(255, 255, 255, .3); }
+.auth-showcase .auth-orbit-two { border-color: rgba(187, 247, 208, .4); }
+.auth-showcase-art i { background: #bbf7d0; box-shadow: 0 0 14px rgba(187, 247, 208, .7); }
+.auth-card { background: var(--q-surface); color: var(--q-ink); }
+.auth-heading h1 { color: var(--q-ink); }
+.auth-heading p, .auth-footer, .auth-device-note { color: var(--q-muted); }
+.auth-form label { color: var(--q-ink-2); }
+.auth-form input { border-color: var(--q-line-strong); background: #fff; color: var(--q-ink); color-scheme: light; }
+.auth-form input:focus { border-color: var(--q-blue); box-shadow: 0 0 0 4px var(--q-blue-ring); }
+.auth-submit { background: var(--q-blue); color: #fff; box-shadow: 0 8px 20px rgba(37, 99, 235, .28); }
+.auth-submit:hover:not(:disabled) { background: var(--q-blue-strong); }
+.auth-footer { border-color: var(--q-line); }
+.auth-link { color: var(--q-blue); }
+.auth-alert { background: #fff7e6; color: #7a4a00; }
+.auth-error { background: var(--q-red-soft); color: #9b1c1c; }
+.auth-signout-error { background: var(--q-red-soft); color: #9b1c1c; }
+.auth-close-button { border-color: var(--q-line); background: var(--q-surface); color: var(--q-ink-2); }
+.auth-close-button:hover:not(:disabled) { border-color: var(--q-line-strong); background: var(--q-surface-2); }
+.role-choice label { border-color: var(--q-line-strong); color: var(--q-ink); }
+.role-choice label.is-selected { border-color: var(--q-blue); background: var(--q-blue-soft); }
+.role-choice label small { color: var(--q-muted); }
+
+/* ---------- Video call room: keeps a dark stage, with blue and green accents ---------- */
+.meeting-shell { background: #0b1226; color: #eef2ff; }
+.meeting-shell .brand, .meeting-shell .brand-mark { color: #fff; }
+.meeting-shell .leave-button, .meeting-shell .local-controls .leave-button { background: var(--q-red); color: #fff; }
+.meeting-shell .leave-button:hover, .meeting-shell .local-controls .leave-button:hover { background: #b91c1c; }
+.meeting-shell .local-controls .control.control-active, .meeting-shell .local-controls .control.control-selected { border-color: rgba(96, 165, 250, .6); background: rgba(37, 99, 235, .35); }
+.meeting-shell .status-connected .local-status-dot { background: #4ade80; box-shadow: 0 0 12px rgba(74, 222, 128, .5); }
+.meeting-shell .room-chat-form button, .meeting-shell .outcome-add-form button, .meeting-shell .outcome-action-form button { background: var(--q-blue); color: #fff; }
+.meeting-shell .eyebrow { color: #93b4ff; }
+
+/* ---------- Typography weight ---------- */
+.learn-title h1, .landing-hero h1, .welcome-row h1, .calendar-intro h1, .settings-titlebar h1, .auth-heading h1 { font-weight: 700; }
+.learn-stat strong { color: var(--q-ink); }
+.learn-stat:first-child strong { color: var(--q-blue-strong); }

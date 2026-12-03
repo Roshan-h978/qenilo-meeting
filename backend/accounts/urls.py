@@ -1,6 +1,13 @@
 from django.urls import path
 
-from accounts.views import current_user, csrf_token, google_sign_in, register, sign_in, sign_out
+from accounts.views import (
+    csrf_token,
+    current_user,
+    google_sign_in,
+    register,
+    sign_in,
+    sign_out,
+)
 
 urlpatterns = [
     path("csrf/", csrf_token, name="auth-csrf"),

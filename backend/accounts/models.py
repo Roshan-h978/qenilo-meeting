@@ -11,3 +11,26 @@ class ExternalIdentity(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("provider", "subject"), name="unique_external_identity")]
+
+
+class Profile(models.Model):
+    class Role(models.TextChoices):
+        STUDENT = "student", "Student"
+        INSTRUCTOR = "instructor", "Instructor"
+        ADMIN = "admin", "Administrator"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile")
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.STUDENT)
+
+    def __str__(self):
+        return f"{self.user} ({self.role})"
+
+
+def user_role(user):
+    """Return the learning role for a user, creating the default profile when it is missing."""
+    if not user or not user.is_authenticated:
+        return None
+    if user.is_superuser:
+        return Profile.Role.ADMIN
+    profile, _ = Profile.objects.get_or_create(user=user)
+    return profile.role
