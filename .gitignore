@@ -11,3 +11,4 @@ backend/media/
 ml/.venv/
 ml/data/
 dist/
+.claude/

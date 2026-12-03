@@ -1,16 +1,15 @@
 import os
+import secrets
 
-from accounts.models import Profile
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from accounts.models import Profile
 from learning.models import Course, Enrollment, Lesson
 
 User = get_user_model()
-
-# Local demo accounts only. Override the password with QENILO_DEMO_PASSWORD; never run this on a public server.
-DEFAULT_PASSWORD = "qenilo-demo-account-2026"
 
 NOTES = """Normalisation organises the tables in a relational database so that each fact is stored once.
 
@@ -30,13 +29,23 @@ The goal: store each fact once, so changing it in one place is enough."""
 
 
 class Command(BaseCommand):
-    help = "Create a demo instructor, a demo student and a sample course for local testing."
+    help = (
+        "Create a demo instructor, a demo student and a sample course for local testing. "
+        "The password comes from QENILO_DEMO_PASSWORD, or a random one is generated and printed once."
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument("--reset-password", action="store_true", help="Set a new password on existing demo accounts.")
 
     @transaction.atomic
     def handle(self, *args, **options):
-        password = os.getenv("QENILO_DEMO_PASSWORD", DEFAULT_PASSWORD)
-        teacher = self.account("demo-instructor", "instructor@demo.qenilo.local", Profile.Role.INSTRUCTOR, password)
-        student = self.account("demo-student", "student@demo.qenilo.local", Profile.Role.STUDENT, password)
+        if not settings.DEBUG:
+            raise CommandError("seed_demo creates accounts with a known password, so it only runs with DJANGO_DEBUG=true.")
+        password = os.getenv("QENILO_DEMO_PASSWORD") or secrets.token_urlsafe(12)
+        generated = not os.getenv("QENILO_DEMO_PASSWORD")
+
+        teacher, teacher_set = self.account("demo-instructor", "instructor@demo.qenilo.local", Profile.Role.INSTRUCTOR, password, options["reset_password"])
+        student, student_set = self.account("demo-student", "student@demo.qenilo.local", Profile.Role.STUDENT, password, options["reset_password"])
 
         course, created = Course.objects.get_or_create(
             title="Database Systems",
@@ -49,12 +58,19 @@ class Command(BaseCommand):
             lesson.questions.create(prompt="A table repeats a customer's address on every order row. What problem can this cause?", choices=["Faster queries", "Update anomalies", "Smaller storage"], correct_index=1, explanation="Changing one copy and missing another leaves the data inconsistent.", at_seconds=120)
             Lesson.objects.create(course=course, title="Keys and relationships", position=2, notes="Primary keys identify rows. Foreign keys link rows across tables.")
         Enrollment.objects.get_or_create(course=course, student=student)
-        self.stdout.write(self.style.SUCCESS("Demo data ready: demo-instructor and demo-student (password from QENILO_DEMO_PASSWORD or the default in seed_demo.py)."))
 
-    def account(self, username, email, role, password):
+        self.stdout.write(self.style.SUCCESS("Demo data ready: demo-instructor and demo-student."))
+        if teacher_set or student_set:
+            source = "generated" if generated else "from QENILO_DEMO_PASSWORD"
+            self.stdout.write(f"Password ({source}): {password}" if generated else f"Password set {source}.")
+        else:
+            self.stdout.write("Existing demo passwords were kept. Use --reset-password to set a new one.")
+
+    def account(self, username, email, role, password, reset):
         user, created = User.objects.get_or_create(username=username, defaults={"email": email})
-        if created:
+        changed = created or reset
+        if changed:
             user.set_password(password)
             user.save()
         Profile.objects.update_or_create(user=user, defaults={"role": role})
-        return user
+        return user, changed

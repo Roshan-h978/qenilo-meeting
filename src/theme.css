@@ -24,18 +24,25 @@
   --q-shadow-sm: 0 1px 2px rgba(14, 26, 58, .06), 0 2px 8px rgba(14, 26, 58, .04);
   --q-shadow: 0 1px 2px rgba(14, 26, 58, .05), 0 12px 32px rgba(37, 70, 160, .08);
   --q-shadow-lg: 0 24px 60px rgba(37, 70, 160, .16);
+  --q-font-display: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --q-font-body: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --q-font-accent: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   --glass-ink: var(--q-ink);
   --glass-muted: var(--q-muted);
   --glass-border: var(--q-line);
   --glass-surface: var(--q-surface);
   --glass-shadow: var(--q-shadow);
-  font-family: 'DM Sans Variable', 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--q-font-body);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   color: var(--q-ink);
   background: var(--q-bg);
 }
 
 body { color: var(--q-ink); background: var(--q-bg); }
-h1, h2, h3, .brand, .welcome-row h1, .learn-title h1 { font-family: 'Manrope Variable', Manrope, system-ui, sans-serif; }
+h1, h2, h3, h4, .brand, .welcome-row h1, .learn-title h1 { font-family: var(--q-font-display); letter-spacing: -.02em; }
+button, input, textarea, select { font-family: inherit; }
 ::selection { background: #cfe0ff; color: var(--q-ink); }
 
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible,
@@ -59,6 +66,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .dashboard-main { color: var(--q-ink); }
 
 /* ---------- Top bar and navigation ---------- */
+@media (min-width: 961px) {
+  /* Line the bar up with the 1200px page column so the logo and content share one edge. */
+  .dashboard-topbar { padding-inline: max(24px, calc((100% - 1200px) / 2 + 24px)); }
+  .dashboard-topbar .brand { padding-left: 0; }
+}
 .dashboard-topbar {
   border-bottom: 1px solid var(--q-line);
   background: rgba(255, 255, 255, .86);
@@ -103,7 +115,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* ---------- Headings, hero art ---------- */
 .eyebrow, .settings-breadcrumb { color: var(--q-blue); letter-spacing: 1.6px; }
 .welcome-row h1, .calendar-intro h1, .settings-titlebar h1 { color: var(--q-ink); }
-.welcome-row h1 span, .landing-hero h1 span, .auth-showcase-copy h2 span { color: var(--q-blue); }
+.welcome-row h1 span, .auth-showcase-copy h2 span { color: var(--q-blue); }
 .welcome-row p, .calendar-intro p, .calendar-section-title p { color: var(--q-muted); }
 .orbit, .auth-orbit { border-color: rgba(37, 99, 235, .25); }
 .orbit-two, .auth-orbit-two { border-color: rgba(22, 163, 74, .3); }
@@ -259,7 +271,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .meeting-shell .eyebrow { color: #93b4ff; }
 
 /* ---------- Typography weight ---------- */
-.learn-title h1, .landing-hero h1, .welcome-row h1, .calendar-intro h1, .settings-titlebar h1, .auth-heading h1 { font-weight: 700; }
+.learn-title h1, .welcome-row h1, .calendar-intro h1, .settings-titlebar h1, .auth-heading h1 { font-weight: 700; }
 .learn-stat strong { color: var(--q-ink); }
 .learn-stat:first-child strong { color: var(--q-blue-strong); }
 

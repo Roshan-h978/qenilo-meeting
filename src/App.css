@@ -125,7 +125,7 @@ button { cursor: pointer; }
 .dashboard-nav { display: flex; align-items: center; gap: 14px; }
 .schedule-count { min-width: 19px; height: 19px; padding: 0 5px; border-radius: 20px; display: grid; place-items: center; font-size: 9px; }
 .calendar-content { max-width: 1050px; margin: 0 auto; padding: 59px 5.2% 40px; }
-.calendar-intro h1 { font-family: 'Manrope Variable',Manrope,sans-serif; font-size: 36px; line-height: 1.15; letter-spacing: -1.5px; margin: 12px 0 9px; }
+.calendar-intro h1 { font-family: var(--q-font-display); font-size: 36px; line-height: 1.15; letter-spacing: -1.5px; margin: 12px 0 9px; }
 .calendar-intro p, .calendar-section-title p { font-size: 11px; margin: 0; }
 .calendar-layout { display: grid; grid-template-columns: minmax(260px,.82fr) minmax(0,1.18fr); gap: 16px; margin-top: 30px; align-items: start; }
 .schedule-card, .schedule-list-card { border-radius: 13px; padding: 23px; }
@@ -454,7 +454,7 @@ button { cursor: pointer; }
 .auth-layout { width: min(100%,1000px); min-height: 570px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; border-radius: 18px; overflow: hidden; }
 .auth-showcase { position: relative; min-height: 570px; padding: 48px 42px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
 .auth-showcase-copy { position: relative; z-index: 1; }
-.auth-showcase-copy h2 { font-family: 'Manrope Variable',Manrope,sans-serif; font-size: 36px; line-height: 1.12; letter-spacing: -1.7px; font-weight: 600; margin: 17px 0 12px; }
+.auth-showcase-copy h2 { font-family: var(--q-font-display); font-size: 36px; line-height: 1.12; letter-spacing: -1.7px; font-weight: 600; margin: 17px 0 12px; }
 .auth-showcase-copy p { max-width: 310px; margin: 0; font-size: 12px; line-height: 1.65; }
 .auth-showcase-art { position: absolute; width: 250px; height: 250px; left: 50%; top: 52%; transform: translate(-50%,-50%); display: grid; place-items: center; }
 .auth-orbit { position: absolute; border: 1px solid #363636; border-radius: 50%; transform: rotate(-24deg); }
@@ -469,7 +469,7 @@ button { cursor: pointer; }
 .auth-showcase-caption { position: relative; z-index: 1; font-size: 10px; letter-spacing: .2px; }
 .auth-card { align-self: stretch; width: auto; min-height: 570px; border: 0; border-radius: 0; padding: 48px 44px 35px; box-shadow: none; display: flex; flex-direction: column; justify-content: center; }
 .auth-heading .eyebrow { color: #777; }
-.auth-heading h1 { font-family: 'Manrope Variable',Manrope,sans-serif; font-size: 30px; letter-spacing: -1px; margin: 13px 0 8px; }
+.auth-heading h1 { font-family: var(--q-font-display); font-size: 30px; letter-spacing: -1px; margin: 13px 0 8px; }
 .auth-heading p { font-size: 12px; margin-bottom: 25px; }
 .auth-form { gap: 14px; }
 .auth-form label { font-size: 11px; }

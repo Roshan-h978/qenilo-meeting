@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import CalendarPage from './pages/CalendarPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import MeetingPage from './pages/MeetingPage.jsx';
@@ -14,16 +14,20 @@ import useRealtimeRoom from './hooks/useRealtimeRoom.js';
 import SignInPage from './pages/SignInPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import useHashRoute from './hooks/useHashRoute.js';
-import CourseEditorPage from './learning/CourseEditorPage.jsx';
-import CoursePage from './learning/CoursePage.jsx';
 import LandingPage from './learning/LandingPage.jsx';
-import LearnPage from './learning/LearnPage.jsx';
-import LessonAnalyticsPage from './learning/LessonAnalyticsPage.jsx';
-import LiveClassPage from './learning/LiveClassPage.jsx';
-import StudyPage from './learning/StudyPage.jsx';
-import SummaryPage from './learning/SummaryPage.jsx';
-import TeachPage from './learning/TeachPage.jsx';
 import { Loading } from './learning/ui.jsx';
+
+// Learning pages load on demand, so the home page does not download the face tracker or charts.
+const CourseEditorPage = lazy(() => import('./learning/CourseEditorPage.jsx'));
+const CoursePage = lazy(() => import('./learning/CoursePage.jsx'));
+const LearnPage = lazy(() => import('./learning/LearnPage.jsx'));
+const LessonAnalyticsPage = lazy(() => import('./learning/LessonAnalyticsPage.jsx'));
+const LiveClassPage = lazy(() => import('./learning/LiveClassPage.jsx'));
+const StudyPage = lazy(() => import('./learning/StudyPage.jsx'));
+const SummaryPage = lazy(() => import('./learning/SummaryPage.jsx'));
+const TeachPage = lazy(() => import('./learning/TeachPage.jsx'));
+
+const pageFallback = <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading/></div></main></div>;
 
 function App() {
   const [route, navigate] = useHashRoute();
@@ -243,14 +247,14 @@ function App() {
     return <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading label="Opening QENILO…"/></div></main></div>;
   }
 
-  if (page === 'learn') return <LearnPage {...learningProps} username={auth.user?.username}/>;
-  if (page === 'course') return <CoursePage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/>;
-  if (page === 'study') return <StudyPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/>;
-  if (page === 'summary') return <SummaryPage key={route.params.sessionId} sessionId={route.params.sessionId} {...learningProps}/>;
-  if (page === 'teach' && teaches) return <TeachPage {...learningProps}/>;
-  if (page === 'course-editor' && teaches) return <CourseEditorPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/>;
-  if (page === 'live-class' && teaches) return <LiveClassPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/>;
-  if (page === 'lesson-analytics' && teaches) return <LessonAnalyticsPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/>;
+  if (page === 'learn') return <Suspense fallback={pageFallback}><LearnPage {...learningProps} username={auth.user?.username}/></Suspense>;
+  if (page === 'course') return <Suspense fallback={pageFallback}><CoursePage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
+  if (page === 'study') return <Suspense fallback={pageFallback}><StudyPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
+  if (page === 'summary') return <Suspense fallback={pageFallback}><SummaryPage key={route.params.sessionId} sessionId={route.params.sessionId} {...learningProps}/></Suspense>;
+  if (page === 'teach' && teaches) return <Suspense fallback={pageFallback}><TeachPage {...learningProps}/></Suspense>;
+  if (page === 'course-editor' && teaches) return <Suspense fallback={pageFallback}><CourseEditorPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
+  if (page === 'live-class' && teaches) return <Suspense fallback={pageFallback}><LiveClassPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
+  if (page === 'lesson-analytics' && teaches) return <Suspense fallback={pageFallback}><LessonAnalyticsPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
   if (page === 'home') return <LandingPage navigation={navigation} onSignIn={openSignIn} onRegister={() => { auth.clearError(); setPage('register'); }}/>;
 
   if (page === 'sign-in') {

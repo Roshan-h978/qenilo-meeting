@@ -33,18 +33,25 @@ class Enrollment(models.Model):
         constraints = [models.UniqueConstraint(fields=("course", "student"), name="unique_enrollment")]
 
 
+VIDEO_EXTENSIONS = ["mp4", "webm", "ogg", "mov"]
+
+
 def lesson_video_path(instance, filename):
-    return f"lesson-videos/{uuid.uuid4().hex}/{filename}"
+    # A random name: the uploader's original file name is never stored or exposed.
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else "mp4"
+    if extension not in VIDEO_EXTENSIONS:
+        extension = "mp4"
+    return f"lesson-videos/{uuid.uuid4().hex}.{extension}"
 
 
 class Lesson(models.Model):
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="lessons")
     title = models.CharField(max_length=120)
-    position = models.PositiveIntegerField(default=0)
+    position = models.PositiveIntegerField(default=0, validators=[MaxValueValidator(10000)])
     video_file = models.FileField(
         upload_to=lesson_video_path,
         blank=True,
-        validators=[FileExtensionValidator(["mp4", "webm", "ogg", "mov"])],
+        validators=[FileExtensionValidator(VIDEO_EXTENSIONS)],
     )
     video_url = models.URLField(blank=True, max_length=500)
     notes = models.TextField(blank=True, max_length=20000)
@@ -65,7 +72,7 @@ class CheckpointQuestion(models.Model):
     correct_index = models.PositiveSmallIntegerField()
     explanation = models.CharField(max_length=600, blank=True)
     # Optional point in the video the question covers; the engine prefers questions near the current time.
-    at_seconds = models.PositiveIntegerField(null=True, blank=True)
+    at_seconds = models.PositiveIntegerField(null=True, blank=True, validators=[MaxValueValidator(12 * 60 * 60)])
 
     class Meta:
         ordering = ("at_seconds", "id")

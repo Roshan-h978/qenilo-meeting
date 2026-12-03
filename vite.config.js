@@ -1,5 +1,5 @@
 import { createReadStream, cpSync, existsSync, statSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { defineConfig } from 'vite';
 
 // The face tracker runs on WebAssembly files shipped inside its npm package. Serve them from this app
@@ -19,8 +19,14 @@ function vendorRuntimeFiles() {
         const prefix = Object.keys(vendorFolders).find(item => url.startsWith(item));
         if (!prefix) return next();
         const root = vendorFolders[prefix];
-        const file = normalize(join(root, decodeURIComponent(url.slice(prefix.length))));
-        if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) return next();
+        let file;
+        try {
+          file = normalize(join(root, decodeURIComponent(url.slice(prefix.length))));
+        } catch {
+          return next();
+        }
+        // Only files inside the package folder: blocks ../ paths and look-alike sibling folders.
+        if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) return next();
         response.setHeader('Content-Type', contentTypes[extname(file)] || 'application/octet-stream');
         createReadStream(file).pipe(response);
       });

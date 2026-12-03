@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
 import Icon from './Icon.jsx';
 
-export default function PageHeader({ onHome, activePage, upcomingCount = 0, username, role, onOpenLearn, onOpenTeach, onOpenMeetings, onOpenRecent, onOpenCalendar, onOpenSettings, onOpenSignIn, onSignOut, signingOut }) {
+export default function PageHeader({ sectionLinks, onHome, activePage, upcomingCount = 0, username, role, onOpenLearn, onOpenTeach, onOpenMeetings, onOpenRecent, onOpenCalendar, onOpenSettings, onOpenSignIn, onSignOut, signingOut }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef(null);
   const teaches = role === 'instructor' || role === 'admin';
@@ -37,8 +37,8 @@ export default function PageHeader({ onHome, activePage, upcomingCount = 0, user
     <header className="dashboard-topbar">
       <Brand onClick={onHome}/>
       <nav className="dashboard-nav" aria-label="Main navigation">
-        <ul className="nav-links">{links.map(link => <li key={link.id}><button className={`nav-link ${activePage === link.id ? 'is-active' : ''}`} type="button" onClick={() => link.onClick?.()} aria-current={activePage === link.id ? 'page' : undefined}>
-          <Icon name={link.icon} size={17}/><span>{link.label}</span>{link.count > 0 && <span className="nav-count">{link.count}</span>}
+        <ul className="nav-links">{(sectionLinks || links).map(link => <li key={link.id}><button className={`nav-link ${activePage === link.id ? 'is-active' : ''}`} type="button" onClick={() => link.onClick?.()} aria-current={activePage === link.id ? 'page' : undefined}>
+          {link.icon && <Icon name={link.icon} size={17}/>}<span>{link.label}</span>{link.count > 0 && <span className="nav-count">{link.count}</span>}
         </button></li>)}</ul>
         <div className="nav-account">{username ? <div className="nav-profile" ref={profileRef}>
           <button className={`nav-profile-trigger ${activePage === 'settings' ? 'is-active' : ''}`} type="button" aria-label={`Account menu for ${username}`} aria-expanded={profileOpen} aria-controls="qenilo-profile-menu" aria-current={activePage === 'settings' ? 'page' : undefined} onClick={() => setProfileOpen(open => !open)}>

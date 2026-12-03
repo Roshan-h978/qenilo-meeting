@@ -56,11 +56,23 @@ For local testing without a provider account, Metered documents a public static-
 
 ## Demo data
 
-From the `backend` folder, `python manage.py seed_demo` creates a demo instructor (`demo-instructor`), a demo student (`demo-student`) and a published *Database Systems* course with checkpoint questions. The default demo password is defined in `backend/learning/management/commands/seed_demo.py`; set `QENILO_DEMO_PASSWORD` to use a different one. Use demo accounts on local machines only.
+From the `backend` folder, with `DJANGO_DEBUG=true`, run `python manage.py seed_demo`. It creates a demo instructor (`demo-instructor`), a demo student (`demo-student`) and a published *Database Systems* course with checkpoint questions. A random password is generated and printed once; set `QENILO_DEMO_PASSWORD` first to choose your own. Existing demo passwords are kept unless you add `--reset-password`. The command refuses to run when debug mode is off.
+
+## Security and privacy
+
+- Camera video is analysed only in the browser; the API accepts nothing but engagement states and scores.
+- Session cookies with CSRF protection, Argon2 password hashing and 12-character minimum passwords.
+- Role checks on every endpoint: instructors manage only their own courses; students see lessons only after enrolling, and never see checkpoint answers (answers are checked on the server).
+- Uploads must be MP4, WebM, OGG or MOV by extension **and** by file signature, at most 500 MB, and are stored under random names. Videos are streamed only to the course instructor and enrolled students, and are deleted with their lesson or course.
+- Input limits on every field, finite-number checks on engagement data, at most 120 samples per request and six hours of samples per study session.
+- Per-user rate limits on writes (change them with `LEARNING_STUDY_RATE`, `LEARNING_SESSION_START_RATE`, `LEARNING_CONTENT_RATE`, `LEARNING_UPLOAD_RATE`, `LEARNING_DATA_RATE`), plus the existing sign-in and registration limits.
+- Students can export or permanently delete their engagement data.
+- `npm run dev` listens on this computer only. Use `npm run dev:network` only when you need to test from another device on a trusted network; the camera still needs `localhost` or HTTPS.
+- With `DJANGO_DEBUG=false` the backend refuses to start without a secret key, database and Redis, and turns on HTTPS-only cookies, HSTS and SSL redirects (`python manage.py check --deploy` passes).
 
 ## Tests
 
-- Backend: `python manage.py test` in `backend` (accounts, meetings, courses, sessions, analytics, privacy endpoints, live class WebSocket).
+- Backend: `python manage.py test` in `backend` (accounts, meetings, courses, sessions, analytics, privacy endpoints, uploads, rate limits, live class WebSocket).
 - Engagement engine: `npm test` (features, calibration, classifier, tracker and intervention policy).
 - Model pipeline: `python -m unittest discover -s ml -p "test_*.py"` (checks that Python computes exactly the same features as the browser, and that training and export work).
 

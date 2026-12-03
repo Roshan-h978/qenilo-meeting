@@ -8,7 +8,7 @@ from django.http import FileResponse, Http404, HttpResponse, StreamingHttpRespon
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.decorators import api_view, parser_classes
+from rest_framework.decorators import api_view, parser_classes, throttle_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
@@ -50,10 +50,24 @@ from learning.serializers import (
     lesson_summary,
     question_data,
 )
+from learning.throttles import (
+    ContentWriteThrottle,
+    DataExportThrottle,
+    SessionStartThrottle,
+    StudyWriteThrottle,
+    UploadThrottle,
+)
+
+# One sample per second; six hours is far longer than any lesson.
+MAX_SAMPLES_PER_SESSION = 6 * 60 * 60
+MAX_INTERVENTIONS_PER_SESSION = 500
+MAX_SELF_REPORTS_PER_SESSION = 200
+
 
 # ---------- Courses ----------
 
 @api_view(["GET", "POST"])
+@throttle_classes([ContentWriteThrottle])
 def courses(request):
     user = request.user
     if request.method == "POST":
@@ -83,6 +97,7 @@ def courses(request):
 
 
 @api_view(["GET", "PATCH", "DELETE"])
+@throttle_classes([ContentWriteThrottle])
 def course_detail(request, course_id):
     user = request.user
     if request.method == "GET":
@@ -106,6 +121,7 @@ def course_detail(request, course_id):
 
 
 @api_view(["POST", "DELETE"])
+@throttle_classes([ContentWriteThrottle])
 def enrollment(request, course_id):
     course = get_course_for_viewer(request.user, course_id)
     if can_manage_course(request.user, course):
@@ -122,6 +138,7 @@ def enrollment(request, course_id):
 # ---------- Lessons ----------
 
 @api_view(["POST"])
+@throttle_classes([UploadThrottle])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def create_lesson(request, course_id):
     course = get_managed_course(request.user, course_id)
@@ -135,6 +152,7 @@ def create_lesson(request, course_id):
 
 
 @api_view(["GET", "PATCH", "DELETE"])
+@throttle_classes([UploadThrottle])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def lesson_detail(request, lesson_id):
     if request.method == "GET":
@@ -224,6 +242,7 @@ def lesson_video(request, lesson_id):
 # ---------- Checkpoint questions ----------
 
 @api_view(["POST"])
+@throttle_classes([ContentWriteThrottle])
 def create_question(request, lesson_id):
     lesson = get_managed_lesson(request.user, lesson_id)
     serializer = QuestionInputSerializer(data=request.data)
@@ -233,6 +252,7 @@ def create_question(request, lesson_id):
 
 
 @api_view(["PATCH", "DELETE"])
+@throttle_classes([ContentWriteThrottle])
 def question_detail(request, question_id):
     question = get_object_or_404(CheckpointQuestion.objects.select_related("lesson__course"), pk=question_id)
     if not can_manage_course(request.user, question.lesson.course):
@@ -249,6 +269,7 @@ def question_detail(request, question_id):
 # ---------- Study sessions (student side) ----------
 
 @api_view(["POST"])
+@throttle_classes([SessionStartThrottle])
 def start_session(request):
     serializer = StartSessionSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -276,6 +297,7 @@ def session_detail(request, session_id):
 
 
 @api_view(["POST"])
+@throttle_classes([StudyWriteThrottle])
 def session_calibration(request, session_id):
     session = get_own_session(request.user, session_id, active=True)
     if not session.camera_used:
@@ -289,11 +311,14 @@ def session_calibration(request, session_id):
 
 
 @api_view(["POST"])
+@throttle_classes([StudyWriteThrottle])
 def session_samples(request, session_id):
     session = get_own_session(request.user, session_id, active=True)
     serializer = SampleBatchSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     samples = serializer.validated_data["samples"]
+    if session.samples.count() + len(samples) > MAX_SAMPLES_PER_SESSION:
+        raise ValidationError("This study session has reached its time limit. Finish it and start a new one.")
     created = EngagementSample.objects.bulk_create([
         EngagementSample(
             session=session,
@@ -312,6 +337,7 @@ def session_samples(request, session_id):
 
 
 @api_view(["POST"])
+@throttle_classes([StudyWriteThrottle])
 def session_end(request, session_id):
     session = get_own_session(request.user, session_id)
     if session.is_active:
@@ -325,11 +351,14 @@ def session_end(request, session_id):
 
 
 @api_view(["POST"])
+@throttle_classes([StudyWriteThrottle])
 def create_intervention(request, session_id):
     session = get_own_session(request.user, session_id, active=True)
     serializer = InterventionCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
+    if session.interventions.count() >= MAX_INTERVENTIONS_PER_SESSION:
+        raise ValidationError("This study session has reached its intervention limit.")
     question = None
     if data.get("question"):
         question = CheckpointQuestion.objects.filter(pk=data["question"], lesson=session.lesson).first()
@@ -357,6 +386,7 @@ def _pending_intervention(user, intervention_id):
 
 
 @api_view(["POST"])
+@throttle_classes([StudyWriteThrottle])
 def resolve_intervention(request, intervention_id):
     intervention = _pending_intervention(request.user, intervention_id)
     serializer = InterventionResolveSerializer(data=request.data)
@@ -368,6 +398,7 @@ def resolve_intervention(request, intervention_id):
 
 
 @api_view(["POST"])
+@throttle_classes([StudyWriteThrottle])
 def answer_intervention(request, intervention_id):
     intervention = _pending_intervention(request.user, intervention_id)
     if intervention.question is None:
@@ -386,10 +417,13 @@ def answer_intervention(request, intervention_id):
 
 
 @api_view(["POST"])
+@throttle_classes([StudyWriteThrottle])
 def create_self_report(request, session_id):
     session = get_own_session(request.user, session_id, active=True)
     serializer = SelfReportSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+    if session.self_reports.count() >= MAX_SELF_REPORTS_PER_SESSION:
+        raise ValidationError("This study session has reached its check-in limit.")
     SelfReport.objects.create(session=session, **serializer.validated_data)
     return Response(status=status.HTTP_201_CREATED)
 
@@ -404,6 +438,7 @@ def my_sessions(request):
 
 
 @api_view(["GET", "DELETE"])
+@throttle_classes([DataExportThrottle])
 def my_data(request):
     """Lets a student export or erase every engagement record held about them (FR13)."""
     sessions = StudySession.objects.filter(student=request.user)

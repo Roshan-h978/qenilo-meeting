@@ -1,6 +1,6 @@
-from accounts.models import Profile, user_role
 from rest_framework.exceptions import NotFound, PermissionDenied
 
+from accounts.models import Profile, user_role
 from learning.models import Course, Enrollment, Lesson, StudySession
 
 

@@ -1,8 +1,12 @@
+import time
+
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from learning.live import active_sessions, course_group
 from learning.models import Course
+
+REFRESH_INTERVAL_SECONDS = 5
 
 
 class CourseLiveConsumer(AsyncJsonWebsocketConsumer):
@@ -27,9 +31,15 @@ class CourseLiveConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
     async def receive_json(self, content, **kwargs):
-        if isinstance(content, dict) and content.get("type") == "refresh":
-            course_id = self.scope["url_route"]["kwargs"]["course_id"]
-            await self.send_json({"type": "snapshot", "students": await database_sync_to_async(active_sessions)(course_id)})
+        # The only accepted message is an occasional manual refresh; anything else is ignored.
+        if not isinstance(content, dict) or content.get("type") != "refresh":
+            return
+        now = time.monotonic()
+        if now - getattr(self, "last_refresh", 0) < REFRESH_INTERVAL_SECONDS:
+            return
+        self.last_refresh = now
+        course_id = self.scope["url_route"]["kwargs"]["course_id"]
+        await self.send_json({"type": "snapshot", "students": await database_sync_to_async(active_sessions)(course_id)})
 
     async def live_event(self, event):
         await self.send_json(event["event"])

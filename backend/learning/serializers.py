@@ -88,6 +88,18 @@ def intervention_data(intervention):
 
 # ---------- Input ----------
 
+def looks_like_video(upload):
+    """Checks the file's first bytes, so a renamed file of another type is rejected."""
+    position = upload.tell()
+    header = upload.read(12)
+    upload.seek(position)
+    return (
+        header[4:8] in {b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"}  # MP4 / MOV (ISO base media)
+        or header.startswith(b"\x1aE\xdf\xa3")  # WebM (Matroska)
+        or header.startswith(b"OggS")  # Ogg
+    )
+
+
 class CourseInputSerializer(serializers.ModelSerializer):
     title = serializers.CharField(max_length=120, trim_whitespace=True)
 
@@ -105,8 +117,12 @@ class LessonInputSerializer(serializers.ModelSerializer):
         fields = ("title", "position", "video_file", "video_url", "notes", "simplified_notes", "remove_video")
 
     def validate_video_file(self, value):
-        if value and value.size > MAX_VIDEO_BYTES:
+        if not value:
+            return value
+        if value.size > MAX_VIDEO_BYTES:
             raise serializers.ValidationError("Videos must be 500 MB or smaller.")
+        if not looks_like_video(value):
+            raise serializers.ValidationError("This file is not a valid MP4, WebM, OGG or MOV video.")
         return value
 
     def validate_video_url(self, value):

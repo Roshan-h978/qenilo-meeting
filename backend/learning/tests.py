@@ -1,15 +1,19 @@
 import json
 import shutil
 import tempfile
+from unittest.mock import patch
 
-from accounts.models import Profile
 from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
-from config.asgi import application
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 
+from accounts.models import Profile
+from config.asgi import application
 from learning.models import (
     Course,
     EngagementSample,
@@ -21,6 +25,8 @@ from learning.models import (
 
 User = get_user_model()
 MEDIA_ROOT = tempfile.mkdtemp(prefix="qenilo-test-media-")
+# The first bytes of a real MP4 file ("ftyp" box), padded to a playable-looking size.
+MP4_BYTES = b"\x00\x00\x00\x18ftypmp42" + b"0123456789" * 10
 
 
 def make_user(username, role=Profile.Role.STUDENT):
@@ -155,7 +161,8 @@ class VideoTests(LearningFixture):
         shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_uploaded_video_supports_range_requests_for_enrolled_students_only(self):
-        self.lesson.video_file.save("lesson.mp4", SimpleUploadedFile("lesson.mp4", b"0123456789" * 10))
+        content = b"0123456789" * 10
+        self.lesson.video_file.save("lesson.mp4", SimpleUploadedFile("lesson.mp4", content))
         video_path = f"/api/learning/lessons/{self.lesson.pk}/video/"
         self.assertEqual(self.outsider_api.get(video_path).status_code, 404)
         self.enrol()
@@ -167,7 +174,7 @@ class VideoTests(LearningFixture):
         self.assertEqual(invalid.status_code, 416)
 
     def test_lesson_created_with_uploaded_video(self):
-        upload = SimpleUploadedFile("intro.mp4", b"video-bytes", content_type="video/mp4")
+        upload = SimpleUploadedFile("my secret name.mp4", MP4_BYTES, content_type="video/mp4")
         response = self.teacher_api.client.post(
             f"/api/learning/courses/{self.course.pk}/lessons/",
             data={"title": "Intro", "video_file": upload},
@@ -175,6 +182,25 @@ class VideoTests(LearningFixture):
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertTrue(response.json()["lesson"]["videoSource"].endswith("/video/"))
+        lesson = Lesson.objects.get(pk=response.json()["lesson"]["id"])
+        self.assertNotIn("secret", lesson.video_file.name)
+        self.assertTrue(lesson.video_file.name.endswith(".mp4"))
+
+    def test_rejects_renamed_file_that_is_not_a_video(self):
+        upload = SimpleUploadedFile("lesson.mp4", b"MZ not really a video", content_type="video/mp4")
+        response = self.teacher_api.client.post(
+            f"/api/learning/courses/{self.course.pk}/lessons/",
+            data={"title": "Fake", "video_file": upload},
+            HTTP_X_CSRFTOKEN=self.teacher_api.csrf,
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_deleting_a_lesson_removes_its_video_file(self):
+        self.lesson.video_file.save("lesson.mp4", SimpleUploadedFile("lesson.mp4", MP4_BYTES))
+        storage, name = self.lesson.video_file.storage, self.lesson.video_file.name
+        self.assertTrue(storage.exists(name))
+        self.assertEqual(self.teacher_api.delete(f"/api/learning/courses/{self.course.pk}/").status_code, 204)
+        self.assertFalse(storage.exists(name))
 
     def test_rejects_non_video_upload(self):
         upload = SimpleUploadedFile("notes.exe", b"bad", content_type="application/octet-stream")
@@ -254,6 +280,25 @@ class StudySessionTests(LearningFixture):
         self.assertEqual(summary["selfReport"], {"average": 4.0, "count": 1})
         self.assertEqual(self.student_api.post(f"/api/learning/sessions/{session_id}/samples/", {"samples": [{"offset": 11, "video": 11, "state": "engaged"}]}).status_code, 403)
 
+    def test_session_sample_storage_is_capped(self):
+        session_id = self.start()
+        with patch("learning.views.MAX_SAMPLES_PER_SESSION", 3):
+            path = f"/api/learning/sessions/{session_id}/samples/"
+            self.assertEqual(self.student_api.post(path, {"samples": [{"offset": i, "video": i, "state": "engaged"} for i in range(3)]}).status_code, 201)
+            self.assertEqual(self.student_api.post(path, {"samples": [{"offset": 4, "video": 4, "state": "engaged"}]}).status_code, 400)
+
+    def test_numbers_must_be_finite_and_in_range(self):
+        session_id = self.start()
+        response = self.student_api.client.post(
+            f"/api/learning/sessions/{session_id}/samples/",
+            data='{"samples": [{"offset": NaN, "video": 0, "state": "engaged"}]}',
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=self.student_api.csrf,
+        )
+        self.assertEqual(response.status_code, 400)
+        response = self.teacher_api.post(f"/api/learning/lessons/{self.lesson.pk}/questions/", {"prompt": "Q", "choices": ["a", "b"], "correct_index": 0, "at_seconds": 10 ** 9})
+        self.assertEqual(response.status_code, 400)
+
     def test_student_can_export_and_delete_their_data(self):
         session_id = self.start()
         self.student_api.post(f"/api/learning/sessions/{session_id}/samples/", {"samples": [{"offset": 0, "video": 0, "state": "engaged"}]})
@@ -318,3 +363,36 @@ class LiveClassTests(TransactionTestCase):
         self.assertEqual(started["type"], "student_state")
         self.assertEqual(update["state"], "disengaged")
         self.assertEqual(update["username"], "live-student")
+
+
+class ThrottleAndSeedTests(LearningFixture):
+    def test_study_writes_are_rate_limited_per_user(self):
+        cache.clear()
+        session_id = self.start()
+        path = f"/api/learning/sessions/{session_id}/self-reports/"
+        with patch("learning.throttles.StudyWriteThrottle.get_rate", return_value="2/min"):
+            self.assertEqual(self.student_api.post(path, {"video_seconds": 1, "focus_rating": 3}).status_code, 201)
+            self.assertEqual(self.student_api.post(path, {"video_seconds": 2, "focus_rating": 3}).status_code, 201)
+            self.assertEqual(self.student_api.post(path, {"video_seconds": 3, "focus_rating": 3}).status_code, 429)
+            # Reading is never throttled.
+            self.assertEqual(self.student_api.get(f"/api/learning/sessions/{session_id}/").status_code, 200)
+        cache.clear()
+
+    @override_settings(DEBUG=False)
+    def test_demo_seed_refuses_to_run_outside_debug(self):
+        with self.assertRaises(CommandError):
+            call_command("seed_demo")
+
+    @override_settings(DEBUG=True)
+    def test_demo_seed_generates_a_random_password(self):
+        from io import StringIO
+
+        output = StringIO()
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+
+            os.environ.pop("QENILO_DEMO_PASSWORD", None)
+            call_command("seed_demo", stdout=output)
+        password = output.getvalue().split("Password (generated): ")[1].split()[0]
+        self.assertGreaterEqual(len(password), 16)
+        self.assertTrue(User.objects.get(username="demo-student").check_password(password))

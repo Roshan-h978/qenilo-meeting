@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { blockedRequestMessage } from '../lib/api.js';
+import { blockedRequestMessage, SIGNED_OUT_EVENT } from '../lib/api.js';
 
 async function readResponse(response) {
   const data = response.status === 204 ? {} : await response.json().catch(() => null);
@@ -41,6 +41,13 @@ export default function useAuth() {
   }, []);
 
   useEffect(() => { refreshSession(); }, [refreshSession]);
+
+  // A request found the session expired (or the user signed out in another tab).
+  useEffect(() => {
+    const signedOut = () => setUser(null);
+    window.addEventListener(SIGNED_OUT_EVENT, signedOut);
+    return () => window.removeEventListener(SIGNED_OUT_EVENT, signedOut);
+  }, []);
 
   const getCsrfToken = async () => {
     const response = await fetch('/api/auth/csrf/', { credentials: 'same-origin' });

@@ -3,6 +3,8 @@ import Icon from '../components/Icon.jsx';
 import { api, upload } from '../lib/api.js';
 import { clock, duration, EmptyState, ErrorNotice, LearningShell, Loading, Modal, PageTitle, percent, useApiData } from './ui.jsx';
 
+const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+
 function parseClock(text) {
   if (!text.trim()) return null;
   const parts = text.trim().split(':').map(Number);
@@ -159,6 +161,11 @@ function LessonForm({ courseId, lesson, onSaved, onCancel }) {
   const submit = async event => {
     event.preventDefault();
     setError('');
+    if (videoMode === 'file' && file) {
+      if (file.size > MAX_VIDEO_BYTES) return setError('Videos must be 500 MB or smaller.');
+      if (!/\.(mp4|webm|ogg|mov)$/i.test(file.name)) return setError('Choose an MP4, WebM, OGG or MOV video.');
+    }
+    if (videoMode === 'url' && videoUrl.trim() && !/^https:\/\//i.test(videoUrl.trim())) return setError('Use an https:// link to a video file.');
     const form = new FormData();
     form.append('title', title.trim());
     form.append('notes', notes);

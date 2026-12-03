@@ -21,6 +21,13 @@ export function blockedRequestMessage() {
     : `This address (${window.location.host}) isn’t trusted by the server. Open QENILO at http://localhost:${window.location.port || '5174'} instead — the camera also only works there.`;
 }
 
+/** Fired when the server says the session has ended, so the app can return to the sign-in page. */
+export const SIGNED_OUT_EVENT = 'qenilo:signed-out';
+
+function isSignedOutResponse(status, data) {
+  return status === 401 || (status === 403 && /credentials were not provided|not authenticated/i.test(data?.detail || ''));
+}
+
 export class ApiError extends Error {
   constructor(message, status, fields = {}) {
     super(message);
@@ -78,6 +85,7 @@ export async function api(path, { method = 'GET', body, keepalive = false } = {}
   const data = response.status === 204 ? {} : await response.json().catch(() => null);
   if (!response.ok) {
     if (data === null && response.status === 403) throw new ApiError(blockedRequestMessage(), 403);
+    if (isSignedOutResponse(response.status, data)) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
     const message = data?.detail || firstMessage(data) || `The request failed (${response.status}).`;
     throw new ApiError(message, response.status, data || {});
   }
