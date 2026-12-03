@@ -29,13 +29,13 @@ export default function TeachPage({ navigation, navigate, toast, onToast }) {
   };
 
   return <LearningShell navigation={navigation} activePage="teach" toast={toast}>
-    <PageTitle eyebrow="QENILO TEACHING" title="Your courses" description="Create lessons, add checkpoint questions, and see where students lose focus." actions={<button className="learn-button is-primary" type="button" onClick={() => setCreating(true)}><Icon name="plus" size={16}/>New course</button>}/>
+    <PageTitle title="Your courses" description="Create lessons, add checkpoint questions, and see where students lose focus." actions={<button className="learn-button is-primary" type="button" onClick={() => setCreating(true)}><Icon name="plus" size={16}/>New course</button>}/>
     <ErrorNotice message={error} onRetry={reload}/>
     {loading && !data ? <Loading/> : courses.length ? <div className="course-grid">{courses.map(course => <CourseCard
       key={course.id}
       course={course}
       onOpen={() => navigate('course-editor', { courseId: course.id })}
-      footer={`${course.studentCount} student${course.studentCount === 1 ? '' : 's'} · ${course.isPublished ? 'Published' : 'Draft'}`}
+      footer={`${course.studentCount} student${course.studentCount === 1 ? '' : 's'}, ${course.isPublished ? 'published' : 'draft'}`}
     />)}</div> : !error && <EmptyState icon="learn" title="No courses yet" action={<button className="learn-button is-primary" type="button" onClick={() => setCreating(true)}><Icon name="plus" size={16}/>Create your first course</button>}>Start with a course, then add lessons with a video, notes and checkpoint questions.</EmptyState>}
     {creating && <Modal title="New course" onClose={() => setCreating(false)}>
       <form className="learn-form" onSubmit={create}>

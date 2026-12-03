@@ -17,7 +17,7 @@ export default function RoomPeoplePanel({ participants, messages, realtimeStatus
   };
 
   return <aside className="side-panel room-people-panel">
-    <div className="panel-heading"><div><h3>People &amp; chat</h3><span>{participants.length} in this room · {realtimeStatus} · {relayAvailable ? 'TURN relay configured' : 'TURN relay not configured'}</span></div><button className="plain-icon" onClick={onClose} aria-label="Close people and chat"><Icon name="close"/></button></div>
+    <div className="panel-heading"><div><h3>People &amp; chat</h3><span className="meta"><span>{participants.length} in this room</span><span>{realtimeStatus}</span><span>{relayAvailable ? 'Relay ready' : 'No relay configured'}</span></span></div><button className="plain-icon" onClick={onClose} aria-label="Close people and chat"><Icon name="close"/></button></div>
     <section className="room-participants-section"><div className="room-section-title"><strong>Participants</strong><span>{participants.length}</span></div>
       <ul className="room-participant-list">{participants.map(person => <li key={person.userId}><span className={`participant-avatar ${person.isLocal ? 'self' : ''}`}>{(person.username || 'P').charAt(0).toUpperCase()}</span><span className="participant-name"><strong>{person.username || 'Participant'}{person.isLocal ? ' (you)' : ''}</strong><small>{person.isHost ? 'Host' : participantStatus(person)}</small></span><span className={`participant-state ${person.connectionStatus === 'connected' || person.isLocal ? 'online' : ''}`} aria-hidden="true"/></li>)}</ul>
     </section>

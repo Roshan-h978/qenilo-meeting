@@ -4,13 +4,9 @@ button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
 .app-shell::before, .auth-screen::before { position: fixed; z-index: -1; width: 18rem; height: 18rem; content: ''; right: -7rem; bottom: -8rem; border-radius: 50%; filter: blur(52px); pointer-events: none; }
 .dashboard-main { position: relative; z-index: 0; }
 .dashboard-topbar { position: sticky; top: 0; z-index: 5; height: 76px; -webkit-backdrop-filter: blur(22px) saturate(1.25); backdrop-filter: blur(22px) saturate(1.25); }
-.dashboard-content, .calendar-content, .recent-content, .settings-content { animation: page-arrive .65s cubic-bezier(.2, .75, .25, 1) both; }
 .orbit-two { animation-direction: reverse; animation-duration: 29s; }
 .action-grid { gap: 18px; }
-.action-card { border-radius: 20px; transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease; animation: page-arrive .55s cubic-bezier(.2, .75, .25, 1) both; }
-.action-card:nth-child(2) { animation-delay: .06s; }
-.action-card:nth-child(3) { animation-delay: .12s; }
-.action-card:nth-child(4) { animation-delay: .18s; }
+.action-card { border-radius: 20px; transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease; }
 .action-card:hover { transform: translateY(-5px); }
 .session-title-form input, .join-meeting-form input { box-shadow: inset 0 1px 3px rgba(61, 77, 123, .05); }
 .session-title-form button:hover, .join-meeting-form button:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
@@ -23,7 +19,7 @@ button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
 .schedule-empty>span, .recent-empty>span { color: #78849f; }
 .schedule-count { border: 1px solid white; }
 .toast { border-radius: 14px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); animation: toast-pop .28s cubic-bezier(.2, .75, .25, 1) both; }
-.auth-layout { border-radius: 26px; animation: page-arrive .65s cubic-bezier(.2, .75, .25, 1) both; }
+.auth-layout { border-radius: 26px; }
 .auth-orbit { }
 .auth-orbit-two { animation-direction: reverse; }
 .auth-card { }

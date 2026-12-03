@@ -1,6 +1,6 @@
 import React from 'react';
 import Icon from '../components/Icon.jsx';
-import { duration, EmptyState, ErrorNotice, LearningShell, Loading, PageTitle, percent, shortDate, useApiData } from './ui.jsx';
+import { duration, EmptyState, ErrorNotice, LearningShell, Loading, Meta, PageTitle, percent, shortDate, useApiData } from './ui.jsx';
 
 export function CourseCard({ course, onOpen, footer }) {
   return <button className="course-card" type="button" onClick={onOpen}>
@@ -25,7 +25,7 @@ export default function LearnPage({ navigation, navigate, toast, username }) {
   const sessions = (history.data?.sessions ?? []).slice(0, 6);
 
   return <LearningShell navigation={navigation} activePage="learn" toast={toast}>
-    <PageTitle eyebrow="QENILO LEARNING" title={`Welcome back${username ? `, ${username}` : ''}`} description="Pick up a lesson. QENILO notices when your focus drifts and helps you get back on track — your camera video never leaves this device."/>
+    <PageTitle title={`Welcome back${username ? `, ${username}` : ''}`} description="Pick up a lesson. QENILO notices when your focus drifts and helps you get back on track — your camera video never leaves this device."/>
     <ErrorNotice message={catalog.error} onRetry={catalog.reload}/>
     {catalog.loading && !catalog.data ? <Loading/> : <>
       <section className="learn-section" aria-labelledby="my-courses">
@@ -44,7 +44,7 @@ export default function LearnPage({ navigation, navigate, toast, username }) {
       <ErrorNotice message={history.error} onRetry={history.reload}/>
       {sessions.length ? <ul className="summary-list">{sessions.map(session => <li key={session.sessionId}>
         <button type="button" onClick={() => navigate('summary', { sessionId: session.sessionId })}>
-          <span><strong>{session.lessonTitle}</strong><small>{session.courseTitle} · {shortDate(session.endedAt)}</small></span>
+          <span><strong>{session.lessonTitle}</strong><small><Meta items={[session.courseTitle, shortDate(session.endedAt)]}/></small></span>
           <span className="summary-list-stats"><span>{duration(session.studySeconds)}</span><span>{session.cameraUsed ? `Attention ${percent(session.attention)}` : 'Camera off'}</span></span>
           <Icon name="forward" size={17}/>
         </button>

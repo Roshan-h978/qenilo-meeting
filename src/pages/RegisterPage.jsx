@@ -20,7 +20,7 @@ export default function RegisterPage({ onRegister, onGoogleSignIn, googleClientI
     onRegister({ username: username.trim(), email: email.trim(), password, role });
   };
 
-  return <AuthLayout title="Create your account" description="Set up an account to keep your QENILO workspace private." onClose={onClose} closeDisabled={busy} footer={<span>Already have an account? <button className="auth-link" onClick={onSignIn}>Sign in</button></span>}>
+  return <AuthLayout title="Create your account" description="Study with focus support, or build a course for your class." onClose={onClose} closeDisabled={busy} footer={<span>Already have an account? <button className="auth-link" onClick={onSignIn}>Sign in</button></span>}>
     {connectionError && <div className="auth-alert" role="alert"><span>{connectionError}</span><button onClick={onRetry}>Retry</button></div>}
     {(formError || error) && <div className="auth-error" role="alert">{formError || error}</div>}
     <form className="auth-form" onSubmit={submit}>

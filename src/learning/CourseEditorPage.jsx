@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { api, upload } from '../lib/api.js';
-import { clock, duration, EmptyState, ErrorNotice, LearningShell, Loading, Modal, PageTitle, percent, useApiData } from './ui.jsx';
+import { clock, duration, EmptyState, ErrorNotice, LearningShell, Loading, Meta, Modal, PageTitle, percent, useApiData } from './ui.jsx';
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 
@@ -132,7 +132,7 @@ function QuestionsEditor({ lesson, onChanged }) {
     {lesson.questions.length === 0 && editing !== 'new' && <p className="muted">No questions yet. Without questions, QENILO offers a rewind instead.</p>}
     <ul className="question-list">{lesson.questions.map(question => <li key={question.id}>
       {editing === question.id ? <QuestionForm initial={question} busy={busy} onCancel={() => setEditing(null)} onSubmit={values => run(() => api(`/api/learning/questions/${question.id}/`, { method: 'PATCH', body: values }))}/> : <>
-        <div><strong>{question.prompt}</strong><small>Answer: {question.choices[question.correctIndex]}{question.atSeconds != null ? ` · at ${clock(question.atSeconds)}` : ''}</small></div>
+        <div><strong>{question.prompt}</strong><small><Meta items={[`Answer: ${question.choices[question.correctIndex]}`, question.atSeconds != null && `At ${clock(question.atSeconds)}`]}/></small></div>
         <div className="row-actions">
           <button type="button" className="icon-button" aria-label="Edit question" onClick={() => setEditing(question.id)}><Icon name="edit" size={15}/></button>
           <button type="button" className="icon-button" aria-label="Delete question" disabled={busy} onClick={() => run(() => api(`/api/learning/questions/${question.id}/`, { method: 'DELETE' }))}><Icon name="trash" size={15}/></button>
@@ -238,7 +238,7 @@ function LessonRow({ summary, index, analytics, navigate, onChanged, onToast }) 
       <span className="lesson-number">{index + 1}</span>
       <button type="button" className="editor-lesson-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>
         <strong>{summary.title}</strong>
-        <small>{summary.hasVideo ? 'Video' : 'No video'} · {summary.questionCount ?? 0} question{summary.questionCount === 1 ? '' : 's'}{analytics ? ` · ${analytics.sessionCount} session${analytics.sessionCount === 1 ? '' : 's'} · attention ${percent(analytics.attention)}` : ''}</small>
+        <small><Meta items={[summary.hasVideo ? 'Video' : 'No video', `${summary.questionCount ?? 0} question${summary.questionCount === 1 ? '' : 's'}`, analytics && `${analytics.sessionCount} session${analytics.sessionCount === 1 ? '' : 's'}`, analytics?.attention != null && `Attention ${percent(analytics.attention)}`]}/></small>
       </button>
       <div className="row-actions">
         <button type="button" className="icon-button" aria-label="Lesson analytics" title="Analytics" onClick={() => navigate('lesson-analytics', { lessonId: summary.id })}><Icon name="analytics" size={16}/></button>
@@ -285,9 +285,8 @@ export default function CourseEditorPage({ courseId, navigation, navigate, toast
       <PageTitle
         onBack={() => navigate('teach')}
         backLabel="Your courses"
-        eyebrow="MANAGE COURSE"
         title={course.title}
-        description={`${course.studentCount} student${course.studentCount === 1 ? '' : 's'} enrolled · ${duration(totalSeconds)} of study recorded`}
+        description={`${course.studentCount} student${course.studentCount === 1 ? '' : 's'} enrolled, ${duration(totalSeconds)} of study recorded.`}
         actions={<button className="learn-button is-primary" type="button" onClick={() => navigate('live-class', { courseId })}><Icon name="live" size={16}/>Live class view</button>}
       />
       <CourseDetailsForm course={course} onSaved={message => { onToast(message); reload(); }} onDeleted={() => { onToast('Course deleted'); navigate('teach'); }}/>

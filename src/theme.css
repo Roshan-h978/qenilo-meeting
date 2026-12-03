@@ -21,9 +21,23 @@
   --q-green-soft: #e6f7ed;
   --q-red: #dc2626;
   --q-red-soft: #fdecec;
-  --q-shadow-sm: 0 1px 2px rgba(14, 26, 58, .06), 0 2px 8px rgba(14, 26, 58, .04);
-  --q-shadow: 0 1px 2px rgba(14, 26, 58, .05), 0 12px 32px rgba(37, 70, 160, .08);
-  --q-shadow-lg: 0 24px 60px rgba(37, 70, 160, .16);
+  /* Depth: borders carry structure; shadow only lifts things that float (menus, dialogs, pop-ups). */
+  --q-shadow-sm: 0 1px 2px rgba(14, 26, 58, .05);
+  --q-shadow: 0 1px 2px rgba(14, 26, 58, .04), 0 4px 14px rgba(37, 70, 160, .05);
+  --q-shadow-lg: 0 18px 48px rgba(14, 26, 58, .14);
+  /* Type scale: major third on a 16px base. */
+  --q-text-xs: 12px;
+  --q-text-sm: 14px;
+  --q-text-base: 16px;
+  --q-text-md: 18px;
+  --q-text-lg: 20px;
+  --q-text-xl: 25px;
+  --q-text-2xl: 31px;
+  --q-text-3xl: 39px;
+  /* Radius scale: controls, cards, feature panels. */
+  --q-radius-sm: 8px;
+  --q-radius: 12px;
+  --q-radius-lg: 18px;
   --q-font-display: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, sans-serif;
   --q-font-body: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --q-font-accent: 'Instrument Serif', Georgia, 'Times New Roman', serif;
@@ -113,7 +127,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 
 /* ---------- Headings, hero art ---------- */
-.eyebrow, .settings-breadcrumb { color: var(--q-blue); letter-spacing: 1.6px; }
+.eyebrow, .settings-breadcrumb { color: var(--q-blue-strong); font-size: var(--q-text-sm); font-weight: 600; letter-spacing: 0; text-transform: none; }
 .welcome-row h1, .calendar-intro h1, .settings-titlebar h1 { color: var(--q-ink); }
 .welcome-row h1 span, .auth-showcase-copy h2 span { color: var(--q-blue); }
 .welcome-row p, .calendar-intro p, .calendar-section-title p { color: var(--q-muted); }

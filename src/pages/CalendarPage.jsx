@@ -6,7 +6,7 @@ export default function CalendarPage({ navigation, title, onTitleChange, date, o
   return <div className="app-shell"><main className="dashboard-main">
     <PageHeader {...navigation} activePage="calendar"/>
     <div className="calendar-content">
-      <div className="calendar-intro"><div className="eyebrow">PLAN YOUR CONVERSATION</div><h1>Calendar &amp; scheduling</h1><p>Set a time for your next meeting. Schedules are saved in this browser.</p></div>
+      <div className="calendar-intro"><h1>Calendar &amp; scheduling</h1><p>Set a time for your next meeting. Schedules are saved in this browser.</p></div>
       <div className="calendar-layout">
         <section className="schedule-card"><div className="calendar-section-title"><span className="calendar-icon"><Icon name="calendar" size={19}/></span><div><h2>Schedule a meeting</h2><p>Add a title and choose when to meet.</p></div></div>
           <form className="schedule-form" onSubmit={onSchedule}>

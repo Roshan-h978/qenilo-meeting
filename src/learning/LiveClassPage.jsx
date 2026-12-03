@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { clock, EmptyState, ErrorNotice, LearningShell, PageTitle, percent, STATES, StatePill, useApiData } from './ui.jsx';
+import { clock, EmptyState, ErrorNotice, LearningShell, Meta, PageTitle, percent, STATES, StatePill, useApiData } from './ui.jsx';
 
 const STALE_AFTER_MS = 2 * 60 * 1000;
 
@@ -62,7 +62,7 @@ export default function LiveClassPage({ courseId, navigation, navigate, toast })
     <PageTitle
       onBack={() => navigate('course-editor', { courseId })}
       backLabel={course.data?.course.title ?? 'Course'}
-      eyebrow="LIVE CLASS VIEW"
+      eyebrow="Live class"
       title={course.data?.course.title ?? 'Live class'}
       description="Students studying this course right now, updated every few seconds. Only engagement states are shared — never video."
       actions={<span className={`live-indicator is-${connection}`}><Icon name="live" size={15}/>{{ live: 'Live', connecting: 'Connecting…', reconnecting: 'Reconnecting…', denied: 'Not allowed' }[connection]}</span>}
@@ -73,7 +73,7 @@ export default function LiveClassPage({ courseId, navigation, navigate, toast })
       : <div className="live-grid">{active.map(entry => <article key={entry.sessionId} className={`live-card is-${entry.state ?? 'waiting'}`}>
         <div className="live-card-head"><span className="nav-user-avatar" aria-hidden="true">{entry.username.charAt(0).toUpperCase()}</span><strong>{entry.username}</strong></div>
         <StatePill state={entry.state}/>
-        <small>{entry.lessonTitle} · {clock(entry.videoSeconds)}</small>
+        <small><Meta items={[entry.lessonTitle, `At ${clock(entry.videoSeconds)}`]}/></small>
         {entry.score != null && <div className="focus-meter" aria-label={`Attention ${percent(entry.score)}`}><span style={{ width: `${entry.score * 100}%` }}/></div>}
       </article>)}</div>}
   </LearningShell>;

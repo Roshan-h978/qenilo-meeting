@@ -34,7 +34,7 @@ function SetupPanel({ lesson, preview, onStart, starting, error }) {
       {useCamera && <label className="consent-check"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/><span>I am 18 or over and I agree to on-device engagement detection for this lesson.</span></label>}
       <ErrorNotice message={error}/>
       <button className="learn-button is-primary is-wide" type="button" disabled={starting || (useCamera && !consent)} onClick={() => onStart({ camera: useCamera, consent: useCamera && consent })}>
-        {starting ? 'Starting…' : `Start “${lesson.title}”`}<Icon name="arrow" size={17}/>
+        {starting ? 'Starting…' : 'Start lesson'}
       </button>
     </div>
   </section>;
@@ -63,7 +63,7 @@ function CalibrationPanel({ detector, secondsLeft, onSkip, onWithoutCamera, onRe
         </div>
         {detector.status === 'ready' && <>
           <div className="calibration-progress" role="progressbar" aria-valuemin={0} aria-valuemax={CALIBRATION_SECONDS} aria-valuenow={CALIBRATION_SECONDS - secondsLeft}><span style={{ width: `${((CALIBRATION_SECONDS - secondsLeft) / CALIBRATION_SECONDS) * 100}%` }}/></div>
-          <p className="calibration-status">{secondsLeft}s left · {faceRatio > 0.6 ? 'Face detected' : 'Move so your face is clearly visible'}</p>
+          <p className="calibration-status"><span>{secondsLeft} seconds left.</span> <span>{faceRatio > 0.6 ? 'Face detected.' : 'Move so your face is clearly visible.'}</span></p>
         </>}
         <button className="learn-button is-quiet" type="button" onClick={onSkip}>Skip calibration</button>
       </>}
@@ -109,7 +109,7 @@ function BreakOverlay({ until, onBack }) {
   }, [until]);
   return <div className="break-overlay" role="dialog" aria-labelledby="break-title">
     <Icon name="break" size={28}/>
-    <h3 id="break-title">{left > 0 ? `Break · ${clock(left)}` : 'Ready when you are'}</h3>
+    <h3 id="break-title">{left > 0 ? `Break: ${clock(left)} left` : 'Ready when you are'}</h3>
     <p>Stand up, stretch, look at something far away and drink some water.</p>
     <button className="learn-button is-primary" type="button" onClick={onBack}>I’m back</button>
   </div>;
@@ -141,7 +141,7 @@ function FocusPanel({ live, detector, cameraOn, canUseCamera, onToggleCamera, pr
   const number = value => (value == null || Number.isNaN(value) ? '—' : value.toFixed(2));
 
   return <aside className="focus-panel" aria-label="Focus support">
-    <div className="focus-panel-head"><span className="eyebrow">FOCUS SUPPORT</span>{preview && <span className="preview-badge">Preview</span>}</div>
+    <div className="focus-panel-head"><span className="focus-panel-title">Focus support</span>{preview && <span className="preview-badge">Preview</span>}</div>
     <StatePill state={live.state}/>
     {live.score != null && <div className="focus-meter" aria-label={`Attention ${percent(live.score)}`}><span style={{ width: `${live.score * 100}%` }}/></div>}
     <p className="focus-note">{cameraOn
@@ -453,7 +453,7 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
     <PageTitle
       onBack={() => (phase === 'studying' ? setConfirmFinish(true) : navigate('course', { courseId: lesson.courseId }))}
       backLabel={lesson.courseTitle}
-      eyebrow={preview ? 'LESSON PREVIEW · NOTHING IS RECORDED' : 'LESSON'}
+      eyebrow={preview ? 'Preview mode. Nothing is recorded.' : undefined}
       title={lesson.title}
       actions={phase === 'studying' && <button className={`learn-button ${lessonEnded ? 'is-primary' : ''}`} type="button" onClick={() => setConfirmFinish(true)}><Icon name="check" size={16}/>Finish lesson</button>}
     />

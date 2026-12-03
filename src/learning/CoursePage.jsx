@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { api } from '../lib/api.js';
-import { EmptyState, ErrorNotice, LearningShell, Loading, PageTitle, useApiData } from './ui.jsx';
+import { EmptyState, ErrorNotice, LearningShell, Loading, Meta, PageTitle, useApiData } from './ui.jsx';
 
 export default function CoursePage({ courseId, navigation, navigate, toast, onToast }) {
   const { data, error, loading, reload } = useApiData(`/api/learning/courses/${courseId}/`);
@@ -28,7 +28,7 @@ export default function CoursePage({ courseId, navigation, navigate, toast, onTo
       <PageTitle
         onBack={() => navigate('learn')}
         backLabel="All courses"
-        eyebrow={`COURSE · ${course.instructor.username.toUpperCase()}`}
+        eyebrow={`Course by ${course.instructor.username}`}
         title={course.title}
         description={course.description}
         actions={course.canManage
@@ -42,7 +42,7 @@ export default function CoursePage({ courseId, navigation, navigate, toast, onTo
         : course.lessons.length === 0 ? <EmptyState title="No lessons yet">The instructor hasn’t added any lessons to this course.</EmptyState>
           : <ol className="lesson-list">{course.lessons.map((lesson, index) => <li key={lesson.id}>
             <span className="lesson-number">{index + 1}</span>
-            <span className="lesson-list-body"><strong>{lesson.title}</strong><small>{lesson.hasVideo ? 'Video lesson' : 'Reading'}{lesson.questionCount ? ` · ${lesson.questionCount} checkpoint question${lesson.questionCount === 1 ? '' : 's'}` : ''}</small></span>
+            <span className="lesson-list-body"><strong>{lesson.title}</strong><small><Meta items={[lesson.hasVideo ? 'Video lesson' : 'Reading', lesson.questionCount && `${lesson.questionCount} checkpoint question${lesson.questionCount === 1 ? '' : 's'}`]}/></small></span>
             <button className="learn-button is-primary" type="button" onClick={() => navigate('study', { lessonId: lesson.id })}><Icon name="play" size={15}/>{course.canManage ? 'Preview' : 'Study'}</button>
           </li>)}</ol>}
     </>}

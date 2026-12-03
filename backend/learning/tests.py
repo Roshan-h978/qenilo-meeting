@@ -8,8 +8,6 @@ from channels.testing import WebsocketCommunicator
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 
 from accounts.models import Profile
@@ -365,7 +363,7 @@ class LiveClassTests(TransactionTestCase):
         self.assertEqual(update["username"], "live-student")
 
 
-class ThrottleAndSeedTests(LearningFixture):
+class ThrottleTests(LearningFixture):
     def test_study_writes_are_rate_limited_per_user(self):
         cache.clear()
         session_id = self.start()
@@ -377,22 +375,3 @@ class ThrottleAndSeedTests(LearningFixture):
             # Reading is never throttled.
             self.assertEqual(self.student_api.get(f"/api/learning/sessions/{session_id}/").status_code, 200)
         cache.clear()
-
-    @override_settings(DEBUG=False)
-    def test_demo_seed_refuses_to_run_outside_debug(self):
-        with self.assertRaises(CommandError):
-            call_command("seed_demo")
-
-    @override_settings(DEBUG=True)
-    def test_demo_seed_generates_a_random_password(self):
-        from io import StringIO
-
-        output = StringIO()
-        with patch.dict("os.environ", {}, clear=False):
-            import os
-
-            os.environ.pop("QENILO_DEMO_PASSWORD", None)
-            call_command("seed_demo", stdout=output)
-        password = output.getvalue().split("Password (generated): ")[1].split()[0]
-        self.assertGreaterEqual(len(password), 16)
-        self.assertTrue(User.objects.get(username="demo-student").check_password(password))

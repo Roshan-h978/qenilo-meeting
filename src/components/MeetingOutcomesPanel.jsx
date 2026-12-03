@@ -24,7 +24,7 @@ export default function MeetingOutcomesPanel({ outcomes, onChangeNotes, onAddDec
   };
 
   return <div className="outcomes-content">
-    <div className="outcomes-intro"><span className="outcomes-kicker">MAKE THE MEETING COUNT</span><p>Capture what was decided and what happens next.</p><button className="copy-outcomes-button" onClick={onCopy}><Icon name="copy" size={14}/> Copy outcomes</button></div>
+    <div className="outcomes-intro"><span className="outcomes-kicker">Meeting outcomes</span><p>Capture what was decided and what happens next.</p><button className="copy-outcomes-button" onClick={onCopy}><Icon name="copy" size={14}/> Copy outcomes</button></div>
     <label className="outcome-notes-label">Meeting notes<textarea value={outcomes.notes} onChange={event => onChangeNotes(event.target.value)} placeholder="Add context, key points, or open questions..." rows={4}/></label>
 
     <section className="outcome-section"><div className="outcome-section-heading"><h4>Decisions</h4><span>{outcomes.decisions.length}</span></div>

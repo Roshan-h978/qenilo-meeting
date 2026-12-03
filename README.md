@@ -54,9 +54,9 @@ Authenticated room signaling is available at `ws/rooms/{code}/` through the Vite
 
 For local testing without a provider account, Metered documents a public static-auth Open Relay endpoint. It advertises 20 GB of free TURN usage monthly, but its static credentials are shared, so reliability and availability are outside this project's control; use project-specific credentials or a managed/server-owned relay for production. The example is in `backend/.env.example`. For a self-hosted coturn relay, set `TURN_URLS` and `TURN_SHARED_SECRET`. Or create a Cloudflare Realtime TURN key and a narrowly scoped API token, then set `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN`; the backend requests short-lived ICE credentials and never sends the API token to browsers. Keep all relay secrets in the backend and restart Django after changes. Cloudflare lists TURN at $0.05 per real-time GB of outbound data, with the first 1,000 GB monthly free; check its current [TURN pricing](https://developers.cloudflare.com/realtime/turn/faq/) before enabling. Without relay credentials, the app uses public STUN servers and some networks may still block media.
 
-## Demo data
+## First accounts
 
-From the `backend` folder, with `DJANGO_DEBUG=true`, run `python manage.py seed_demo`. It creates a demo instructor (`demo-instructor`), a demo student (`demo-student`) and a published *Database Systems* course with checkpoint questions. A random password is generated and printed once; set `QENILO_DEMO_PASSWORD` first to choose your own. Existing demo passwords are kept unless you add `--reset-password`. The command refuses to run when debug mode is off.
+Open the app and choose **Create an account**, picking *Learn* or *Teach*. Create an administrator with `python manage.py createsuperuser` in the `backend` folder; administrators manage users, roles and courses at `/admin/`.
 
 ## Security and privacy
 

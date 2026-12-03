@@ -21,7 +21,7 @@ export default function SummaryPage({ sessionId, navigation, navigate, toast }) 
 
   return <LearningShell navigation={navigation} activePage="learn" toast={toast}>
     {loading && !summary ? <Loading/> : error ? <ErrorNotice message={error} onRetry={reload}/> : summary && <>
-      <PageTitle onBack={() => navigate('learn')} backLabel="My learning" eyebrow="FOCUS SUMMARY" title={summary.lessonTitle} description="Here’s how your attention went during this lesson. Only you can see this summary; your lecturer sees class-level patterns."/>
+      <PageTitle onBack={() => navigate('learn')} backLabel="My learning" eyebrow="Focus summary" title={summary.lessonTitle} description="Here’s how your attention went during this lesson. Only you can see this summary; your lecturer sees class-level patterns."/>
       <div className="stat-row">
         <Stat label="Study time" value={duration(summary.studySeconds)}/>
         <Stat label="Attention" value={summary.cameraUsed ? percent(summary.attention) : '—'} hint={summary.cameraUsed ? 'engaged time, with partly engaged counted as half' : 'camera was off'}/>
@@ -32,7 +32,7 @@ export default function SummaryPage({ sessionId, navigation, navigate, toast }) 
       {summary.cameraUsed && <div className="learn-panel"><AttentionChart buckets={summary.timeline} bucketSeconds={30} xLabel="Time since you started" title="Your attention during the lesson"/></div>}
       {interventionEntries.length > 0 && <div className="learn-panel">
         <h2 className="panel-title">Help you received</h2>
-        <ul className="plain-list">{interventionEntries.map(([kind, outcomes]) => <li key={kind}><strong>{INTERVENTION_LABELS[kind] ?? kind}</strong><span>{Object.entries(outcomes).map(([outcome, count]) => `${count} ${outcome.replace(/_/g, ' ')}`).join(' · ')}</span></li>)}</ul>
+        <ul className="plain-list">{interventionEntries.map(([kind, outcomes]) => <li key={kind}><strong>{INTERVENTION_LABELS[kind] ?? kind}</strong><span>{Object.entries(outcomes).map(([outcome, count]) => `${count} ${outcome.replace(/_/g, ' ')}`).join(', ')}</span></li>)}</ul>
       </div>}
       {tips(summary).length > 0 && <div className="learn-panel">
         <h2 className="panel-title"><Icon name="idea" size={17}/>Tips for next time</h2>

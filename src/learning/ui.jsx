@@ -101,6 +101,11 @@ export function StatePill({ state }) {
   return <span className="state-pill"><i style={{ background: info.color }} aria-hidden="true"/>{info.label}</span>;
 }
 
+/** Short facts shown side by side (for example "Video" and "2 questions"), separated by spacing instead of dots. */
+export function Meta({ items }) {
+  return <span className="meta">{items.filter(Boolean).map(item => <span key={item}>{item}</span>)}</span>;
+}
+
 export function Stat({ label, value, hint }) {
   return <div className="learn-stat"><span>{label}</span><strong>{value}</strong>{hint && <small>{hint}</small>}</div>;
 }

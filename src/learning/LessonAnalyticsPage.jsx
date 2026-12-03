@@ -22,7 +22,7 @@ export default function LessonAnalyticsPage({ lessonId, navigation, navigate, to
       <PageTitle
         onBack={() => (courseId ? navigate('course-editor', { courseId }) : navigate('teach'))}
         backLabel={lesson.data?.lesson.courseTitle ?? 'Course'}
-        eyebrow="LESSON ANALYTICS"
+        eyebrow="Lesson analytics"
         title={analytics.lessonTitle}
         description="Class-level engagement from students who studied with focus support. Use the drop points to find parts of the video to shorten, split or explain differently."
         actions={<button className="learn-button" type="button" onClick={reload}>Refresh</button>}
