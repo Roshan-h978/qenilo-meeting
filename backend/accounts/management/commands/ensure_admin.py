@@ -2,7 +2,7 @@ import os
 
 from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 
 
 class Command(BaseCommand):
@@ -26,6 +26,8 @@ class Command(BaseCommand):
         try:
             password_validation.validate_password(password, user=user)
         except ValidationError as error:
-            raise CommandError("DJANGO_SUPERUSER_PASSWORD is too weak: " + " ".join(error.messages))
+            # Report the problem but never stop the server from starting because of it.
+            self.stderr.write("Administrator not created. DJANGO_SUPERUSER_PASSWORD is too weak: " + " ".join(error.messages))
+            return
         User.objects.create_superuser(username=username, email=email, password=password)
         self.stdout.write(self.style.SUCCESS(f"Administrator {username} created. Delete DJANGO_SUPERUSER_PASSWORD from the host now."))

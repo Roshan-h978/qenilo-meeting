@@ -165,13 +165,15 @@ class GoogleSignInApiTests(TestCase):
 
 class EnsureAdminCommandTests(TestCase):
     def test_creates_admin_once_and_rejects_weak_passwords(self):
+        from io import StringIO
+
         from django.core.management import call_command
-        from django.core.management.base import CommandError
 
         env = {"DJANGO_SUPERUSER_USERNAME": "chief", "DJANGO_SUPERUSER_EMAIL": "chief@example.com", "DJANGO_SUPERUSER_PASSWORD": "short"}
         with patch.dict("os.environ", env):
-            with self.assertRaises(CommandError):
-                call_command("ensure_admin")
+            # A weak password is reported, nothing is created, and the command still succeeds.
+            call_command("ensure_admin", stderr=StringIO())
+        self.assertFalse(User.objects.filter(username="chief").exists())
         env["DJANGO_SUPERUSER_PASSWORD"] = "Granite-harbour-71-lantern"
         with patch.dict("os.environ", env):
             call_command("ensure_admin")
