@@ -77,9 +77,10 @@ Open the app and choose **Create an account**, picking *Learn* or *Teach*. Local
 
 ## Deploy (Render + Vercel)
 
-The API runs on **Render** (`qenilo-api`, with PostgreSQL `qenilo-db` and Key Value `qenilo-redis`) and the React app on **Vercel** (`qenilo`). Vercel forwards `/api/...` to Render, so the browser only talks to one site and the refresh cookie stays first-party; WebSockets connect to Render directly.
+The API runs on **Render** (`qenilo-api`, with Key Value `qenilo-redis`), the database on **Neon** (project `qenilo`, Singapore) and the React app on **Vercel** (`qenilo`). Vercel forwards `/api/...` to Render, so the browser only talks to one site and the refresh cookie stays first-party; WebSockets connect to Render directly.
 
 1. **Render:** New → Blueprint → choose this repository. Fill in when asked:
+   - `DATABASE_URL`: the Neon project's direct connection string (Neon → Connect → turn off connection pooling)
    - `FRONTEND_ORIGINS`: `https://qenilo.vercel.app` (your Vercel address)
    - `DJANGO_ADMIN_URL`: a hard-to-guess path such as `control-7f3k2/`
    - `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL`, `DJANGO_SUPERUSER_PASSWORD`: your first administrator. After the first deploy, delete `DJANGO_SUPERUSER_PASSWORD` in the service's Environment tab.
@@ -89,7 +90,7 @@ The API runs on **Render** (`qenilo-api`, with PostgreSQL `qenilo-db` and Key Va
 3. If Render or Vercel gave a different address (because a name was taken), update the API address in `vercel.json` (the rewrite and the `wss://` entry in the Content-Security-Policy) and `FRONTEND_ORIGINS` on Render.
 4. Open `https://<your-api>/<DJANGO_ADMIN_URL>` to sign in to Django admin.
 
-Free plan limits: the Render service sleeps after 15 minutes without traffic (the first request then takes about a minute), the free PostgreSQL database expires after 30 days and has no backups, and uploaded videos are lost when the service restarts. Use video links, or add a Render disk and set `DJANGO_MEDIA_ROOT` to it, for lasting uploads.
+Free plan limits: the Render service sleeps after 15 minutes without traffic (the first request then takes about a minute), Neon's free plan suspends the database when idle (it wakes in about a second) and keeps a short restore history, and uploaded videos are lost when the service restarts. Use video links, or add a Render disk and set `DJANGO_MEDIA_ROOT` to it, for lasting uploads.
 
 ## Tests
 

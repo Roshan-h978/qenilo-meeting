@@ -1,5 +1,5 @@
 # Render Blueprint for the QENILO API. In Render: New > Blueprint, pick this repository.
-# Creates the web service, a PostgreSQL database and a Key Value (Redis) store, all private to each other.
+# Creates the web service and a private Key Value (Redis) store. The database is on Neon (see DATABASE_URL).
 services:
   - type: web
     name: qenilo-api
@@ -19,10 +19,11 @@ services:
         generateValue: true
       - key: JWT_SIGNING_KEY
         generateValue: true
+      # PostgreSQL on Neon (Singapore). Paste Neon's direct (not "pooled") connection string.
       - key: DATABASE_URL
-        fromDatabase:
-          name: qenilo-db
-          property: connectionString
+        sync: false
+      - key: DATABASE_SSL_REQUIRE
+        value: "true"
       - key: REDIS_URL
         fromService:
           type: keyvalue
@@ -55,13 +56,4 @@ services:
     region: singapore
     maxmemoryPolicy: noeviction
     # Empty list: reachable only from services inside this Render account, never from the internet.
-    ipAllowList: []
-
-databases:
-  - name: qenilo-db
-    databaseName: qenilo
-    user: qenilo
-    plan: free
-    region: singapore
-    # Empty list: the database accepts no connections from outside Render.
     ipAllowList: []
