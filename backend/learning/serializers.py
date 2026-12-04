@@ -1,5 +1,7 @@
 import math
+from urllib.parse import urlencode
 
+from django.core import signing
 from rest_framework import serializers
 
 from learning.models import (
@@ -35,9 +37,29 @@ def course_data(course, *, enrolled=None, lesson_count=None, student_count=None)
     return data
 
 
-def lesson_video_source(lesson):
+VIDEO_LINK_SALT = "qenilo.lesson-video"
+VIDEO_LINK_MAX_AGE = 6 * 60 * 60
+
+
+def signed_video_link(lesson, user):
+    """A <video> element cannot send a bearer token, so uploaded videos are served through a link
+    signed for one user and one lesson that expires after six hours."""
+    signature = signing.dumps({"lesson": lesson.pk, "user": user.pk}, salt=VIDEO_LINK_SALT, compress=True)
+    return f"/api/learning/lessons/{lesson.pk}/video/?{urlencode({'sig': signature})}"
+
+
+def read_video_link(signature, lesson_id):
+    """Returns the user id a video link was signed for, or None when it is forged, altered or expired."""
+    try:
+        data = signing.loads(signature, salt=VIDEO_LINK_SALT, max_age=VIDEO_LINK_MAX_AGE)
+    except signing.BadSignature:
+        return None
+    return data.get("user") if data.get("lesson") == lesson_id else None
+
+
+def lesson_video_source(lesson, user):
     if lesson.video_file:
-        return f"/api/learning/lessons/{lesson.pk}/video/"
+        return signed_video_link(lesson, user)
     return lesson.video_url or None
 
 
@@ -58,14 +80,14 @@ def lesson_summary(lesson):
     }
 
 
-def lesson_data(lesson, *, include_answers):
+def lesson_data(lesson, *, include_answers, user):
     return {
         "id": lesson.pk,
         "courseId": lesson.course_id,
         "courseTitle": lesson.course.title,
         "title": lesson.title,
         "position": lesson.position,
-        "videoSource": lesson_video_source(lesson),
+        "videoSource": lesson_video_source(lesson, user),
         "videoUrl": lesson.video_url if include_answers else None,
         "hasUploadedVideo": bool(lesson.video_file),
         "notes": lesson.notes,

@@ -12,3 +12,4 @@ ml/.venv/
 ml/data/
 dist/
 .claude/
+backend/staticfiles/

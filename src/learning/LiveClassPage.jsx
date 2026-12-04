@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import { openSocket } from '../lib/api.js';
 import { clock, EmptyState, ErrorNotice, LearningShell, Meta, PageTitle, percent, STATES, StatePill, useApiData } from './ui.jsx';
 
 const STALE_AFTER_MS = 2 * 60 * 1000;
@@ -14,10 +15,18 @@ export default function LiveClassPage({ courseId, navigation, navigate, toast })
     let socket;
     let retry;
     let closed = false;
-    const connect = () => {
+    const connect = async () => {
       setConnection('connecting');
-      const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      socket = new WebSocket(`${scheme}://${window.location.host}/ws/courses/${courseId}/live/`);
+      try {
+        socket = await openSocket(`/ws/courses/${courseId}/live/`);
+      } catch {
+        if (!closed) setConnection('denied');
+        return;
+      }
+      if (closed) {
+        socket.close();
+        return;
+      }
       socket.onopen = () => setConnection('live');
       socket.onmessage = event => {
         const message = JSON.parse(event.data);

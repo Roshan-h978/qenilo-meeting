@@ -2,15 +2,23 @@ import mimetypes
 import os
 import re
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef
 from django.http import FileResponse, Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.decorators import api_view, parser_classes, throttle_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    parser_classes,
+    permission_classes,
+    throttle_classes,
+)
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from learning import analytics, live
@@ -49,6 +57,7 @@ from learning.serializers import (
     lesson_data,
     lesson_summary,
     question_data,
+    read_video_link,
 )
 from learning.throttles import (
     ContentWriteThrottle,
@@ -57,6 +66,8 @@ from learning.throttles import (
     StudyWriteThrottle,
     UploadThrottle,
 )
+
+User = get_user_model()
 
 # One sample per second; six hours is far longer than any lesson.
 MAX_SAMPLES_PER_SESSION = 6 * 60 * 60
@@ -148,7 +159,7 @@ def create_lesson(request, course_id):
     if "position" not in request.data:
         serializer.validated_data["position"] = course.lessons.count() + 1
     lesson = serializer.save(course=course)
-    return Response({"lesson": lesson_data(lesson, include_answers=True)}, status=status.HTTP_201_CREATED)
+    return Response({"lesson": lesson_data(lesson, include_answers=True, user=request.user)}, status=status.HTTP_201_CREATED)
 
 
 @api_view(["GET", "PATCH", "DELETE"])
@@ -158,7 +169,7 @@ def lesson_detail(request, lesson_id):
     if request.method == "GET":
         lesson = get_lesson_for_viewer(request.user, lesson_id)
         manages = can_manage_course(request.user, lesson.course)
-        data = lesson_data(lesson, include_answers=manages)
+        data = lesson_data(lesson, include_answers=manages, user=request.user)
         data["canManage"] = manages
         siblings = list(lesson.course.lessons.values_list("id", flat=True))
         index = siblings.index(lesson.pk)
@@ -182,7 +193,7 @@ def lesson_detail(request, lesson_id):
     lesson = serializer.save()
     if old_file and old_file != (lesson.video_file.name if lesson.video_file else None):
         lesson.video_file.storage.delete(old_file)
-    return Response({"lesson": lesson_data(lesson, include_answers=True)})
+    return Response({"lesson": lesson_data(lesson, include_answers=True, user=request.user)})
 
 
 RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)$")
@@ -203,9 +214,16 @@ def _file_chunks(handle, start, length, chunk_size=1024 * 512):
 
 
 @api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
 def lesson_video(request, lesson_id):
-    """Streams an uploaded lesson video with HTTP range support so the player can seek and rewind."""
-    lesson = get_lesson_for_viewer(request.user, lesson_id)
+    """Streams an uploaded lesson video with HTTP range support so the player can seek and rewind.
+    Access needs a link signed for this user and lesson; enrolment is checked again on every request."""
+    user_id = read_video_link(request.query_params.get("sig", ""), lesson_id)
+    viewer = User.objects.filter(pk=user_id, is_active=True).first() if user_id else None
+    if viewer is None:
+        raise PermissionDenied("This video link is invalid or has expired. Reload the lesson.")
+    lesson = get_lesson_for_viewer(viewer, lesson_id)
     if not lesson.video_file:
         raise Http404("This lesson has no uploaded video.")
     path = lesson.video_file.path

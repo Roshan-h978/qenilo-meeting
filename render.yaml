@@ -1,0 +1,67 @@
+# Render Blueprint for the QENILO API. In Render: New > Blueprint, pick this repository.
+# Creates the web service, a PostgreSQL database and a Key Value (Redis) store, all private to each other.
+services:
+  - type: web
+    name: qenilo-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    # Migrations run before the server starts, so a deploy never serves an out-of-date schema.
+    startCommand: python manage.py migrate --noinput && python manage.py ensure_admin && daphne -b 0.0.0.0 -p $PORT config.asgi:application
+    healthCheckPath: /api/health/
+    autoDeploy: true
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: qenilo-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: qenilo-redis
+          property: connectionString
+      # The Vercel address of the app, e.g. https://qenilo.vercel.app (comma-separate several).
+      - key: FRONTEND_ORIGINS
+        sync: false
+      # A hard-to-guess path for Django admin, e.g. control-7f3k2/ (keep the trailing slash).
+      - key: DJANGO_ADMIN_URL
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      # First administrator (Render's free plan has no shell). Remove the password after the first deploy.
+      - key: DJANGO_SUPERUSER_USERNAME
+        sync: false
+      - key: DJANGO_SUPERUSER_EMAIL
+        sync: false
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false
+      # Requests pass through Vercel's rewrite and Render's load balancer.
+      - key: NUM_PROXIES
+        value: "2"
+      - key: DJANGO_TIME_ZONE
+        value: Asia/Kathmandu
+
+  - type: keyvalue
+    name: qenilo-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    # Empty list: reachable only from services inside this Render account, never from the internet.
+    ipAllowList: []
+
+databases:
+  - name: qenilo-db
+    databaseName: qenilo
+    user: qenilo
+    plan: free
+    region: singapore
+    # Empty list: the database accepts no connections from outside Render.
+    ipAllowList: []

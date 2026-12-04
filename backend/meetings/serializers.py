@@ -3,8 +3,6 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
-from meetings.models import MeetingRoom, RoomMembership
-
 PRESENCE_WINDOW_SECONDS = 90
 
 

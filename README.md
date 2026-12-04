@@ -44,7 +44,7 @@ In a second terminal, from the `backend` folder:
 
 The backend uses SQLite and an in-memory Channels layer for local development. Its health endpoint is `http://127.0.0.1:8000/api/health/`. PostgreSQL and Redis are configured through `DATABASE_URL` and `REDIS_URL` for deployment.
 
-Account endpoints are available at `/api/auth/csrf/`, `/api/auth/register/`, `/api/auth/login/`, `/api/auth/logout/`, and `/api/auth/me/`. The React interface provides separate sign-in and registration pages and checks the current Django session on startup. Account actions use Django session cookies and CSRF protection. Meeting schedules, history, settings, and outcomes remain browser-local and are not synced to accounts.
+Account endpoints are `/api/auth/register/`, `/api/auth/login/`, `/api/auth/google/`, `/api/auth/token/refresh/`, `/api/auth/logout/` and `/api/auth/me/`. They return a short-lived JWT access token and keep the refresh token in an HttpOnly cookie (see *Security and privacy*). Meeting schedules, history, settings and outcomes remain browser-local and are not synced to accounts.
 
 The sign-in page also supports Google Identity Services. To enable it, create a Google OAuth web client, add the local frontend origins (`http://localhost:5174` and `http://127.0.0.1:5174`) as authorized JavaScript origins, and put the same client ID in `.env.local` as `VITE_GOOGLE_CLIENT_ID` and in `backend/.env` as `GOOGLE_OAUTH_CLIENT_ID`. Restart both servers after setting the values. The client ID is public configuration; never put a client secret in the frontend. Google login verifies the ID token on the server and requires a verified email. If that email already belongs to a password account, the app asks the user to sign in with the password; automatic account linking is not enabled.
 
@@ -56,19 +56,40 @@ For local testing without a provider account, Metered documents a public static-
 
 ## First accounts
 
-Open the app and choose **Create an account**, picking *Learn* or *Teach*. Create an administrator with `python manage.py createsuperuser` in the `backend` folder; administrators manage users, roles and courses at `/admin/`.
+Open the app and choose **Create an account**, picking *Learn* or *Teach*. Locally, create an administrator with `python manage.py createsuperuser` in the `backend` folder; administrators manage users, roles and courses at `/admin/` (or your `DJANGO_ADMIN_URL`).
 
 ## Security and privacy
 
 - Camera video is analysed only in the browser; the API accepts nothing but engagement states and scores.
-- Session cookies with CSRF protection, Argon2 password hashing and 12-character minimum passwords.
+- Sign-in uses JWT: a 10-minute access token kept only in memory and sent as a bearer token, and a 7-day refresh token in an HttpOnly, Secure, SameSite=Strict cookie that scripts cannot read. Refresh tokens rotate on every use and are blacklisted on sign-out. Requests must carry the app's `X-Requested-With` header and JSON bodies, which blocks forged cross-site forms.
+- WebSockets carry the access token as a subprotocol (never in the URL) and accept only the app's own origins.
+- Uploaded videos are served through links signed for one user and lesson that expire after six hours; enrolment is checked on every request.
+- Passwords are hashed with Argon2 and must be at least 12 characters, not common, not numeric-only and not similar to the username. After 10 wrong passwords an account name is locked for 15 minutes, on top of per-address limits.
+- All database access goes through Django's ORM with parameterised queries; there is no raw SQL.
 - Role checks on every endpoint: instructors manage only their own courses; students see lessons only after enrolling, and never see checkpoint answers (answers are checked on the server).
 - Uploads must be MP4, WebM, OGG or MOV by extension **and** by file signature, at most 500 MB, and are stored under random names. Videos are streamed only to the course instructor and enrolled students, and are deleted with their lesson or course.
 - Input limits on every field, finite-number checks on engagement data, at most 120 samples per request and six hours of samples per study session.
 - Per-user rate limits on writes (change them with `LEARNING_STUDY_RATE`, `LEARNING_SESSION_START_RATE`, `LEARNING_CONTENT_RATE`, `LEARNING_UPLOAD_RATE`, `LEARNING_DATA_RATE`), plus the existing sign-in and registration limits.
 - Students can export or permanently delete their engagement data.
+- The production app sends a strict Content-Security-Policy, HSTS, `X-Frame-Options: DENY`, `nosniff` and a Permissions-Policy that allows the camera and microphone only on its own pages (`vercel.json`).
 - `npm run dev` listens on this computer only. Use `npm run dev:network` only when you need to test from another device on a trusted network; the camera still needs `localhost` or HTTPS.
 - With `DJANGO_DEBUG=false` the backend refuses to start without a secret key, database and Redis, and turns on HTTPS-only cookies, HSTS and SSL redirects (`python manage.py check --deploy` passes).
+
+## Deploy (Render + Vercel)
+
+The API runs on **Render** (`qenilo-api`, with PostgreSQL `qenilo-db` and Key Value `qenilo-redis`) and the React app on **Vercel** (`qenilo`). Vercel forwards `/api/...` to Render, so the browser only talks to one site and the refresh cookie stays first-party; WebSockets connect to Render directly.
+
+1. **Render:** New → Blueprint → choose this repository. Fill in when asked:
+   - `FRONTEND_ORIGINS`: `https://qenilo.vercel.app` (your Vercel address)
+   - `DJANGO_ADMIN_URL`: a hard-to-guess path such as `control-7f3k2/`
+   - `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL`, `DJANGO_SUPERUSER_PASSWORD`: your first administrator. After the first deploy, delete `DJANGO_SUPERUSER_PASSWORD` in the service's Environment tab.
+   - `GOOGLE_OAUTH_CLIENT_ID`: optional.
+   The secret key and JWT signing key are generated by Render; the database and Redis accept no outside connections.
+2. **Vercel:** Add New → Project → import this repository, name it `qenilo`. Add the environment variable `VITE_WS_URL` = `wss://qenilo-api.onrender.com` (and `VITE_GOOGLE_CLIENT_ID` if you use Google sign-in). Deploy.
+3. If Render or Vercel gave a different address (because a name was taken), update the API address in `vercel.json` (the rewrite and the `wss://` entry in the Content-Security-Policy) and `FRONTEND_ORIGINS` on Render.
+4. Open `https://<your-api>/<DJANGO_ADMIN_URL>` to sign in to Django admin.
+
+Free plan limits: the Render service sleeps after 15 minutes without traffic (the first request then takes about a minute), the free PostgreSQL database expires after 30 days and has no backups, and uploaded videos are lost when the service restarts. Use video links, or add a Render disk and set `DJANGO_MEDIA_ROOT` to it, for lasting uploads.
 
 ## Tests
 
@@ -105,7 +126,7 @@ The browser loads the ONNX model automatically with ONNX Runtime Web; the detect
 - `src/App.jsx` routes between pages (hash routes such as `#/learn`, `#/study/3`, `#/teach/courses/1`) and connects their data and actions.
 - `src/engagement/` is the engagement engine: face features, feature windows, classifiers, state tracker, intervention policy and the MediaPipe loop.
 - `src/learning/` contains the learning pages (landing, learn, course, study, focus summary, teach, course editor, lesson analytics, live class) and charts.
-- `src/lib/api.js` wraps API calls with session cookies and CSRF.
+- `src/lib/api.js` holds the in-memory access token, refreshes it, and wraps API calls, uploads and WebSockets.
 - `backend/learning/` contains courses, lessons, study sessions, engagement samples, interventions, self-reports, analytics and the live class WebSocket.
 - `ml/` contains the DAiSEE feature extraction, training and ONNX export.
 - `src/hooks/` contains the meeting session, calendar, preferences, and notification logic.

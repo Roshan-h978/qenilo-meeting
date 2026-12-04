@@ -23,7 +23,7 @@ class CourseLiveConsumer(AsyncJsonWebsocketConsumer):
             return
         self.group_name = course_group(course_id)
         await self.channel_layer.group_add(self.group_name, self.channel_name)
-        await self.accept()
+        await self.accept(subprotocol=self.scope.get("accepted_subprotocol"))
         await self.send_json({"type": "snapshot", "students": await database_sync_to_async(active_sessions)(course_id)})
 
     async def disconnect(self, close_code):

@@ -8,10 +8,11 @@ from channels.testing import WebsocketCommunicator
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 
 from accounts.models import Profile
 from config.asgi import application
+from config.testing import app_client, socket_headers, socket_subprotocols
 from learning.models import (
     Course,
     EngagementSample,
@@ -35,15 +36,13 @@ def make_user(username, role=Profile.Role.STUDENT):
 
 class ApiClient:
     def __init__(self, user):
-        self.client = Client(enforce_csrf_checks=True)
-        self.client.force_login(user)
-        self.csrf = self.client.get("/api/auth/csrf/").json()["csrfToken"]
+        self.client = app_client(user)
 
     def get(self, path):
         return self.client.get(path)
 
     def send(self, method, path, data=None):
-        return getattr(self.client, method)(path, data=json.dumps(data or {}), content_type="application/json", HTTP_X_CSRFTOKEN=self.csrf)
+        return getattr(self.client, method)(path, data=json.dumps(data or {}), content_type="application/json")
 
     def post(self, path, data=None):
         return self.send("post", path, data)
@@ -52,7 +51,7 @@ class ApiClient:
         return self.send("patch", path, data)
 
     def delete(self, path):
-        return self.client.delete(path, HTTP_X_CSRFTOKEN=self.csrf)
+        return self.client.delete(path)
 
 
 class LearningFixture(TestCase):
@@ -79,28 +78,24 @@ class LearningFixture(TestCase):
 
 class RoleTests(TestCase):
     def test_registration_stores_role_and_me_reports_it(self):
-        client = Client(enforce_csrf_checks=True)
-        csrf = client.get("/api/auth/csrf/").json()["csrfToken"]
+        client = app_client()
         response = client.post("/api/auth/register/", {
             "username": "lecturer", "email": "lecturer@example.com", "password": "use-a-unique-strong-password-482!", "role": "instructor",
-        }, content_type="application/json", HTTP_X_CSRFTOKEN=csrf)
+        }, content_type="application/json")
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["user"]["role"], "instructor")
-        self.assertEqual(client.get("/api/auth/me/").json()["user"]["role"], "instructor")
+        me = client.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {response.json()['access']}")
+        self.assertEqual(me.json()["user"]["role"], "instructor")
 
     def test_registration_cannot_claim_admin_role(self):
-        client = Client(enforce_csrf_checks=True)
-        csrf = client.get("/api/auth/csrf/").json()["csrfToken"]
-        response = client.post("/api/auth/register/", {
+        response = app_client().post("/api/auth/register/", {
             "username": "sneaky", "email": "sneaky@example.com", "password": "use-a-unique-strong-password-482!", "role": "admin",
-        }, content_type="application/json", HTTP_X_CSRFTOKEN=csrf)
+        }, content_type="application/json")
         self.assertEqual(response.status_code, 400)
 
     def test_existing_user_without_profile_defaults_to_student(self):
         user = User.objects.create_user(username="legacy", password="legacy-test-password")
-        client = Client()
-        client.force_login(user)
-        self.assertEqual(client.get("/api/auth/me/").json()["user"]["role"], "student")
+        self.assertEqual(app_client(user).get("/api/auth/me/").json()["user"]["role"], "student")
 
 
 class CourseApiTests(LearningFixture):
@@ -161,25 +156,39 @@ class VideoTests(LearningFixture):
     def test_uploaded_video_supports_range_requests_for_enrolled_students_only(self):
         content = b"0123456789" * 10
         self.lesson.video_file.save("lesson.mp4", SimpleUploadedFile("lesson.mp4", content))
-        video_path = f"/api/learning/lessons/{self.lesson.pk}/video/"
-        self.assertEqual(self.outsider_api.get(video_path).status_code, 404)
+        self.assertEqual(self.outsider_api.get(f"/api/learning/lessons/{self.lesson.pk}/").status_code, 404)
         self.enrol()
-        partial = self.student_api.client.get(video_path, HTTP_RANGE="bytes=10-19")
+        video_path = self.student_api.get(f"/api/learning/lessons/{self.lesson.pk}/").json()["lesson"]["videoSource"]
+        self.assertIn("?sig=", video_path)
+        # The signed link works without a bearer token, as a <video> element needs.
+        partial = app_client().get(video_path, HTTP_RANGE="bytes=10-19")
         self.assertEqual(partial.status_code, 206)
         self.assertEqual(b"".join(partial.streaming_content), b"0123456789")
         self.assertEqual(partial["Content-Range"], "bytes 10-19/100")
-        invalid = self.student_api.client.get(video_path, HTTP_RANGE="bytes=500-")
+        invalid = app_client().get(video_path, HTTP_RANGE="bytes=500-")
         self.assertEqual(invalid.status_code, 416)
+
+    def test_video_links_cannot_be_forged_reused_for_other_lessons_or_kept_after_leaving(self):
+        self.lesson.video_file.save("lesson.mp4", SimpleUploadedFile("lesson.mp4", MP4_BYTES))
+        other = Lesson.objects.create(course=self.course, title="Other")
+        other.video_file.save("other.mp4", SimpleUploadedFile("other.mp4", MP4_BYTES))
+        self.enrol()
+        link = self.student_api.get(f"/api/learning/lessons/{self.lesson.pk}/").json()["lesson"]["videoSource"]
+        signature = link.split("?sig=")[1]
+        self.assertEqual(app_client().get(f"/api/learning/lessons/{self.lesson.pk}/video/").status_code, 403)
+        self.assertEqual(app_client().get(f"/api/learning/lessons/{self.lesson.pk}/video/?sig=forged").status_code, 403)
+        self.assertEqual(app_client().get(f"/api/learning/lessons/{other.pk}/video/?sig={signature}").status_code, 403)
+        Enrollment.objects.filter(student=self.student).delete()
+        self.assertEqual(app_client().get(link).status_code, 404)
 
     def test_lesson_created_with_uploaded_video(self):
         upload = SimpleUploadedFile("my secret name.mp4", MP4_BYTES, content_type="video/mp4")
         response = self.teacher_api.client.post(
             f"/api/learning/courses/{self.course.pk}/lessons/",
             data={"title": "Intro", "video_file": upload},
-            HTTP_X_CSRFTOKEN=self.teacher_api.csrf,
         )
         self.assertEqual(response.status_code, 201, response.content)
-        self.assertTrue(response.json()["lesson"]["videoSource"].endswith("/video/"))
+        self.assertIn("/video/?sig=", response.json()["lesson"]["videoSource"])
         lesson = Lesson.objects.get(pk=response.json()["lesson"]["id"])
         self.assertNotIn("secret", lesson.video_file.name)
         self.assertTrue(lesson.video_file.name.endswith(".mp4"))
@@ -189,7 +198,6 @@ class VideoTests(LearningFixture):
         response = self.teacher_api.client.post(
             f"/api/learning/courses/{self.course.pk}/lessons/",
             data={"title": "Fake", "video_file": upload},
-            HTTP_X_CSRFTOKEN=self.teacher_api.csrf,
         )
         self.assertEqual(response.status_code, 400)
 
@@ -205,7 +213,6 @@ class VideoTests(LearningFixture):
         response = self.teacher_api.client.post(
             f"/api/learning/courses/{self.course.pk}/lessons/",
             data={"title": "Bad", "video_file": upload},
-            HTTP_X_CSRFTOKEN=self.teacher_api.csrf,
         )
         self.assertEqual(response.status_code, 400)
 
@@ -291,7 +298,6 @@ class StudySessionTests(LearningFixture):
             f"/api/learning/sessions/{session_id}/samples/",
             data='{"samples": [{"offset": NaN, "video": 0, "state": "engaged"}]}',
             content_type="application/json",
-            HTTP_X_CSRFTOKEN=self.student_api.csrf,
         )
         self.assertEqual(response.status_code, 400)
         response = self.teacher_api.post(f"/api/learning/lessons/{self.lesson.pk}/questions/", {"prompt": "Q", "choices": ["a", "b"], "correct_index": 0, "at_seconds": 10 ** 9})
@@ -331,20 +337,15 @@ class LiveClassTests(TransactionTestCase):
         lesson = Lesson.objects.create(course=course, title="One")
         Enrollment.objects.create(course=course, student=student)
 
-        def cookie_for(user):
-            client = Client()
-            client.force_login(user)
-            return [(b"cookie", f"sessionid={client.cookies['sessionid'].value}".encode()), (b"origin", b"http://localhost:5174")]
-
-        student_headers, teacher_headers = cookie_for(student), cookie_for(teacher)
+        student_protocols, teacher_protocols = socket_subprotocols(student), socket_subprotocols(teacher)
 
         api = ApiClient(student)
 
         async def scenario():
-            denied = WebsocketCommunicator(application, f"/ws/courses/{course.pk}/live/", headers=student_headers)
+            denied = WebsocketCommunicator(application, f"/ws/courses/{course.pk}/live/", headers=socket_headers(student), subprotocols=student_protocols)
             connected, _ = await denied.connect()
             self.assertFalse(connected)
-            watcher = WebsocketCommunicator(application, f"/ws/courses/{course.pk}/live/", headers=teacher_headers)
+            watcher = WebsocketCommunicator(application, f"/ws/courses/{course.pk}/live/", headers=socket_headers(teacher), subprotocols=teacher_protocols)
             connected, _ = await watcher.connect()
             self.assertTrue(connected)
             self.assertEqual(await watcher.receive_json_from(), {"type": "snapshot", "students": []})
