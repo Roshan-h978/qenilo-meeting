@@ -8,6 +8,9 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+# Local development: `neon env pull` / `neon checkout` write the Neon branch's DATABASE_URL to the
+# repository's .env.local. It is read only for values backend/.env and the environment do not set.
+load_dotenv(BASE_DIR.parent / ".env.local")
 
 def env_flag(name, default="false"):
     return os.getenv(name, default).strip().lower() in {"1", "true", "yes"}
@@ -91,13 +94,19 @@ TEMPLATES = [
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DEBUG and not DATABASE_URL:
     raise ImproperlyConfigured("Set DATABASE_URL before running with DJANGO_DEBUG=false.")
+# Neon's pooled endpoint ("-pooler" in the host) runs PgBouncer in transaction mode: Django must not keep
+# its own persistent connections or use server-side cursors through it.
+DATABASE_POOLED = bool(DATABASE_URL) and "-pooler." in DATABASE_URL
 DATABASES = {
-    "default": dj_database_url.parse(
-        DATABASE_URL,
-        conn_max_age=600,
-        conn_health_checks=True,
-        ssl_require=env_flag("DATABASE_SSL_REQUIRE"),
-    ) if DATABASE_URL else {
+    "default": {
+        **dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=0 if DATABASE_POOLED else 600,
+            conn_health_checks=not DATABASE_POOLED,
+            ssl_require=env_flag("DATABASE_SSL_REQUIRE"),
+        ),
+        "DISABLE_SERVER_SIDE_CURSORS": DATABASE_POOLED,
+    } if DATABASE_URL else {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
     }
