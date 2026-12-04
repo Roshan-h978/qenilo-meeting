@@ -1,17 +1,17 @@
-import json
 import base64
 import hashlib
 import hmac
+import json
+from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
 from channels.testing import WebsocketCommunicator
-from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
-from unittest.mock import patch
 
 from config.asgi import application
+from config.testing import app_client, socket_headers, socket_subprotocols
 from meetings.models import MeetingRoom, RoomMembership
 
 User = get_user_model()
@@ -21,21 +21,14 @@ class MeetingRoomApiTests(TestCase):
     def setUp(self):
         self.host = User.objects.create_user(username="host", password="host-test-password")
         self.guest = User.objects.create_user(username="guest", password="guest-test-password")
-        self.host_client = Client(enforce_csrf_checks=True)
-        self.host_client.force_login(self.host)
-        self.host_csrf = self.host_client.get("/api/auth/csrf/").json()["csrfToken"]
+        self.host_client = app_client(self.host)
 
     @staticmethod
-    def post(client, path, data, csrf):
-        return client.post(
-            path,
-            data=json.dumps(data),
-            content_type="application/json",
-            HTTP_X_CSRFTOKEN=csrf,
-        )
+    def post(client, path, data):
+        return client.post(path, data=json.dumps(data), content_type="application/json")
 
     def create_room(self):
-        return self.post(self.host_client, "/api/rooms/", {"title": "Project kickoff"}, self.host_csrf)
+        return self.post(self.host_client, "/api/rooms/", {"title": "Project kickoff"})
 
     def test_create_room_generates_invite_code_and_host_membership(self):
         response = self.create_room()
@@ -51,38 +44,29 @@ class MeetingRoomApiTests(TestCase):
     def test_invited_user_can_join_heartbeat_and_leave(self):
         room_response = self.create_room()
         room_code = room_response.json()["code"]
-        guest_client = Client(enforce_csrf_checks=True)
-        guest_client.force_login(self.guest)
-        guest_csrf = guest_client.get("/api/auth/csrf/").json()["csrfToken"]
+        guest_client = app_client(self.guest)
 
-        joined = self.post(guest_client, f"/api/rooms/{room_code.lower()}/join/", {}, guest_csrf)
+        joined = self.post(guest_client, f"/api/rooms/{room_code.lower()}/join/", {})
         self.assertEqual(joined.status_code, 200)
         self.assertEqual(joined.json()["participantCount"], 2)
         self.assertTrue(any(person["username"] == "guest" and person["isPresent"] for person in joined.json()["participants"]))
 
-        heartbeat = self.post(guest_client, f"/api/rooms/{room_code}/heartbeat/", {}, guest_csrf)
+        heartbeat = self.post(guest_client, f"/api/rooms/{room_code}/heartbeat/", {})
         self.assertEqual(heartbeat.status_code, 200)
-        left = self.post(guest_client, f"/api/rooms/{room_code}/leave/", {}, guest_csrf)
+        left = self.post(guest_client, f"/api/rooms/{room_code}/leave/", {})
         self.assertEqual(left.status_code, 200)
         self.assertEqual(self.host_client.get(f"/api/rooms/{room_code}/").json()["participantCount"], 1)
         self.assertEqual(guest_client.get(f"/api/rooms/{room_code}/").status_code, 403)
 
-    def test_room_endpoints_require_authentication_and_csrf(self):
+    def test_room_endpoints_require_a_token_and_json(self):
         room = MeetingRoom.objects.create(title="Private room", host=self.host)
-        anonymous = Client()
-        self.assertEqual(anonymous.get(f"/api/rooms/{room.code}/").status_code, 403)
-
-        response = self.host_client.post(
-            "/api/rooms/",
-            data=json.dumps({"title": "No CSRF"}),
-            content_type="application/json",
-        )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(app_client().get(f"/api/rooms/{room.code}/").status_code, 401)
+        # Plain form posts (what a forged cross-site form would send) are refused.
+        self.assertEqual(self.host_client.post("/api/rooms/", {"title": "Form post"}).status_code, 415)
 
     def test_joining_a_room_twice_does_not_duplicate_membership(self):
         room_code = self.create_room().json()["code"]
-        guest_client = Client()
-        guest_client.force_login(self.guest)
+        guest_client = app_client(self.guest)
 
         self.assertEqual(guest_client.post(f"/api/rooms/{room_code}/join/").status_code, 200)
         self.assertEqual(guest_client.post(f"/api/rooms/{room_code}/join/").status_code, 200)
@@ -158,34 +142,23 @@ class RoomSignalingTests(TransactionTestCase):
         RoomMembership.objects.create(room=self.room, user=self.host, joined_at=now, last_seen=now)
         RoomMembership.objects.create(room=self.room, user=self.guest, joined_at=now, last_seen=now)
 
-    @staticmethod
-    def session_headers(user):
-        client = Client()
-        client.force_login(user)
-        session_cookie = client.cookies[settings.SESSION_COOKIE_NAME].value
-        return [
-            (b"origin", b"http://localhost:5174"),
-            (b"cookie", f"{settings.SESSION_COOKIE_NAME}={session_cookie}".encode()),
-        ]
+    def socket(self, user, origin=b"http://localhost:5174"):
+        return WebsocketCommunicator(
+            application,
+            f"/ws/rooms/{self.room.code}/",
+            headers=[(b"origin", origin)] if user is None else socket_headers(user) if origin == b"http://localhost:5174" else [(b"origin", origin)],
+            subprotocols=socket_subprotocols(user) if user else None,
+        )
 
     def test_authenticated_room_members_can_exchange_webrtc_signals(self):
-        host_headers = self.session_headers(self.host)
-        guest_headers = self.session_headers(self.guest)
-
         async def exercise_signaling():
-            host = WebsocketCommunicator(
-                application,
-                f"/ws/rooms/{self.room.code}/",
-                headers=host_headers,
-            )
-            guest = WebsocketCommunicator(
-                application,
-                f"/ws/rooms/{self.room.code}/",
-                headers=guest_headers,
-            )
+            host = self.socket(self.host)
+            guest = self.socket(self.guest)
             try:
-                host_connected, _ = await host.connect()
+                host_connected, subprotocol = await host.connect()
                 self.assertTrue(host_connected)
+                # The server answers with the protocol name only; the token is never echoed back.
+                self.assertEqual(subprotocol, "qenilo.jwt")
                 self.assertEqual((await host.receive_json_from())["type"], "ready")
 
                 guest_connected, _ = await guest.connect()
@@ -228,21 +201,23 @@ class RoomSignalingTests(TransactionTestCase):
 
         async_to_sync(exercise_signaling)()
 
-    def test_websocket_rejects_anonymous_and_nonmember_users(self):
+    def test_websocket_rejects_anonymous_forged_foreign_and_nonmember_connections(self):
         outsider = User.objects.create_user(username="outsider", password="outsider-password")
-        outsider_headers = self.session_headers(outsider)
 
         async def exercise_access():
-            anonymous = WebsocketCommunicator(application, f"/ws/rooms/{self.room.code}/", headers=[(b"origin", b"http://localhost:5174")])
-            connected, _ = await anonymous.connect()
+            connected, _ = await self.socket(None).connect()
             self.assertFalse(connected)
 
-            nonmember = WebsocketCommunicator(
-                application,
-                f"/ws/rooms/{self.room.code}/",
-                headers=outsider_headers,
-            )
-            connected, _ = await nonmember.connect()
+            forged = WebsocketCommunicator(application, f"/ws/rooms/{self.room.code}/", headers=socket_headers(self.host), subprotocols=["qenilo.jwt", "forged.token.value"])
+            connected, _ = await forged.connect()
+            self.assertFalse(connected)
+
+            # A valid token from a page on another website is refused by the origin check.
+            foreign = WebsocketCommunicator(application, f"/ws/rooms/{self.room.code}/", headers=[(b"origin", b"https://evil.example")], subprotocols=socket_subprotocols(self.host))
+            connected, _ = await foreign.connect()
+            self.assertFalse(connected)
+
+            connected, _ = await self.socket(outsider).connect()
             self.assertFalse(connected)
 
         async_to_sync(exercise_access)()

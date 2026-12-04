@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { api, openSocket } from '../lib/api.js';
 
 const FALLBACK_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -56,8 +57,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
     let rtcConfiguration = { iceServers: FALLBACK_ICE_SERVERS };
     let socket;
     const peerConnections = peersRef.current;
-    const socketUrl = new URL(`/ws/rooms/${encodeURIComponent(room.code)}/`, window.location.href);
-    socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socketPath = `/ws/rooms/${encodeURIComponent(room.code)}/`;
     setStatus('configuring');
     setParticipants(room.participants || []);
 
@@ -196,13 +196,28 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       }
     };
 
-    const connectSocket = () => {
+    const connectSocket = async () => {
       if (disposed) return;
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      socket = new WebSocket(socketUrl);
+      let opened;
+      try {
+        opened = await openSocket(socketPath);
+      } catch {
+        // No valid session right now; try again shortly (the app returns to sign-in if it has ended).
+        if (!disposed) {
+          setStatus('reconnecting');
+          reconnectTimer = window.setTimeout(() => { reconnectTimer = null; connectSocket(); }, 5000);
+        }
+        return;
+      }
+      if (disposed) {
+        opened.close();
+        return;
+      }
+      socket = opened;
       socketRef.current = socket;
       socket.onopen = () => {
       if (disposed) return;
@@ -263,9 +278,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
 
     const refreshIceConfiguration = async () => {
       try {
-        const response = await fetch('/api/rooms/ice-config/', { credentials: 'same-origin', cache: 'no-store' });
-        if (!response.ok) throw new Error('ICE configuration unavailable');
-        const config = await response.json();
+        const config = await api('/api/rooms/ice-config/');
         if (disposed) return;
         rtcConfiguration = { iceServers: config.iceServers?.length ? config.iceServers : FALLBACK_ICE_SERVERS };
         setRelayAvailable(Boolean(config.turnEnabled));

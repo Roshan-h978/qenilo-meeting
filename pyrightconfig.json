@@ -1,0 +1,23 @@
+{
+  "typeCheckingMode": "off",
+  "executionEnvironments": [
+    {
+      "root": "ml",
+      "extraPaths": [
+        "ml/.venv/Lib/site-packages"
+      ]
+    },
+    {
+      "root": "backend",
+      "extraPaths": [
+        "backend/.venv/Lib/site-packages"
+      ]
+    }
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/.venv",
+    "**/__pycache__",
+    "dist"
+  ]
+}

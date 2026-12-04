@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ApiError, authRequest, refreshAccess, SIGNED_OUT_EVENT, signOutRequest } from '../lib/api.js';
 
-async function readResponse(response) {
-  const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = data.detail || Object.values(data).flat().find(value => typeof value === 'string');
-    throw new Error(detail || 'The request could not be completed.');
-  }
-  return data;
-}
+const UNREACHABLE = 'Can’t reach the account service. Check your connection, then try again.';
 
 export default function useAuth() {
   const [user, setUser] = useState(null);
@@ -16,21 +10,17 @@ export default function useAuth() {
   const [error, setError] = useState('');
   const [connectionError, setConnectionError] = useState('');
 
+  // On load, the HttpOnly refresh cookie (if any) is swapped for a fresh access token.
   const refreshSession = useCallback(async () => {
     setLoading(true);
     setConnectionError('');
     try {
-      const response = await fetch('/api/auth/me/', { credentials: 'same-origin' });
-      if (response.status === 403 || response.status === 401) {
-        setUser(null);
-        return null;
-      }
-      const data = await readResponse(response);
-      setUser(data.user);
-      return data.user;
-    } catch {
+      const data = await refreshAccess();
+      setUser(data?.user ?? null);
+      return data?.user ?? null;
+    } catch (requestError) {
       setUser(null);
-      setConnectionError('Can’t reach the account service. Start the backend, then try again.');
+      if (requestError instanceof ApiError && requestError.status === 0) setConnectionError(UNREACHABLE);
       return null;
     } finally {
       setLoading(false);
@@ -39,60 +29,45 @@ export default function useAuth() {
 
   useEffect(() => { refreshSession(); }, [refreshSession]);
 
-  const getCsrfToken = async () => {
-    const response = await fetch('/api/auth/csrf/', { credentials: 'same-origin' });
-    const data = await readResponse(response);
-    return data.csrfToken;
-  };
+  // A request found the session expired (or the user signed out in another tab).
+  useEffect(() => {
+    const signedOut = () => setUser(null);
+    window.addEventListener(SIGNED_OUT_EVENT, signedOut);
+    return () => window.removeEventListener(SIGNED_OUT_EVENT, signedOut);
+  }, []);
 
   const submitCredentials = async (path, values) => {
     setBusy(true);
     setError('');
     setConnectionError('');
     try {
-      const csrfToken = await getCsrfToken();
-      const response = await fetch(path, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-        body: JSON.stringify(values),
-      });
-      const data = await readResponse(response);
+      const data = await authRequest(path, values);
       setUser(data.user);
       return true;
     } catch (requestError) {
-      if (requestError instanceof TypeError) {
-        setConnectionError('Can’t reach the account service. Start the backend, then try again.');
-      } else {
-        setError(requestError.message);
-      }
+      if (requestError.status === 0) setConnectionError(UNREACHABLE);
+      else setError(requestError.message);
       return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const signIn = (values) => submitCredentials('/api/auth/login/', values);
-  const register = (values) => submitCredentials('/api/auth/register/', values);
-  const googleSignIn = (credential) => submitCredentials('/api/auth/google/', { credential });
+  const signIn = values => submitCredentials('/api/auth/login/', values);
+  const register = values => submitCredentials('/api/auth/register/', values);
+  const googleSignIn = credential => submitCredentials('/api/auth/google/', { credential });
 
   const signOut = async () => {
     setBusy(true);
     setError('');
     try {
-      const csrfToken = await getCsrfToken();
-      const response = await fetch('/api/auth/logout/', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'X-CSRFToken': csrfToken },
-      });
-      await readResponse(response);
-      setUser(null);
+      await signOutRequest();
       return true;
     } catch {
-      setError('Could not sign out. Check the account service and try again.');
-      return false;
+      // The local token is already forgotten; the cookie is cleared by the server when reachable.
+      return true;
     } finally {
+      setUser(null);
       setBusy(false);
     }
   };

@@ -33,7 +33,7 @@ export default function MeetingPage({ title, roomCode, onCopyInvite, onGoHome, p
   const statusLabel = realtimeStatus === 'connected' ? 'Connected' : realtimeStatus === 'reconnecting' ? 'Reconnecting' : realtimeStatus === 'configuring' ? 'Connecting' : 'Offline';
   return <div className="meeting-shell" ref={meetingRef}>
     <header className="meeting-topbar">
-      <div className="meeting-brand"><Brand compact onClick={onGoHome}/><span className="top-divider"/><div><strong>{title}</strong><span className="meeting-id">{roomCode ? `Instant room · ${roomCode}` : 'Personal meeting workspace'}</span></div></div>
+      <div className="meeting-brand"><Brand compact onClick={onGoHome}/><span className="top-divider"/><div><strong>{title}</strong><span className="meeting-id">{roomCode ? `Room ${roomCode}` : 'Personal meeting workspace'}</span></div></div>
       <div className="meeting-top-right">{roomCode && <button className="invite-code-button" onClick={onCopyInvite} title="Copy invitation code"><Icon name="copy" size={14}/><span>Copy invite code</span></button>}<span className="timer"><Icon name="clock" size={15}/>{timeLabel}</span></div>
     </header>
     <main className={`meeting-content local-meeting-content ${sidePanelOpen ? 'with-panel' : ''}`}>

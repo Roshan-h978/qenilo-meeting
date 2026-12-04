@@ -1,24 +1,42 @@
 import re
 
 from django.conf import settings
-from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth import authenticate, get_user_model
+from django.core.cache import cache
 from django.db import transaction
-from django.middleware.csrf import get_token
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
-from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework import serializers, status
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    parser_classes,
+    permission_classes,
+    throttle_classes,
+)
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework import serializers
 from rest_framework.throttling import SimpleRateThrottle
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounts.models import ExternalIdentity
+from accounts.models import ExternalIdentity, user_role
 from accounts.serializers import RegistrationSerializer
+from accounts.tokens import (
+    REFRESH_COOKIE,
+    clear_refresh_cookie,
+    issue_tokens,
+    require_client_header,
+    set_refresh_cookie,
+)
 
 User = get_user_model()
+MAX_FAILED_SIGN_INS = 10
+FAILED_SIGN_IN_WINDOW = 15 * 60
 
 
 class AuthRateThrottle(SimpleRateThrottle):
@@ -38,6 +56,10 @@ class GoogleRateThrottle(AuthRateThrottle):
     scope = "auth_google"
 
 
+class RefreshRateThrottle(AuthRateThrottle):
+    scope = "auth_refresh"
+
+
 class GoogleCredentialSerializer(serializers.Serializer):
     credential = serializers.CharField(max_length=10000, trim_whitespace=True)
 
@@ -48,33 +70,35 @@ class SignInSerializer(serializers.Serializer):
 
 
 def user_data(user):
-    return {"id": user.pk, "username": user.username, "email": user.email}
+    return {"id": user.pk, "username": user.username, "email": user.email, "role": user_role(user)}
 
 
-@ensure_csrf_cookie
-@api_view(["GET"])
-@permission_classes([AllowAny])
-def csrf_token(request):
-    return Response({"csrfToken": get_token(request)})
+# Sign-in endpoints accept JSON only and need no prior token.
+public_json = (authentication_classes([]), permission_classes([AllowAny]), parser_classes([JSONParser]))
+
+
+def public_endpoint(view):
+    for decorator in reversed(public_json):
+        view = decorator(view)
+    return view
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@public_endpoint
 @throttle_classes([RegistrationRateThrottle])
-@csrf_protect
 def register(request):
+    require_client_header(request)
     serializer = RegistrationSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     user = serializer.save()
-    login(request, user)
-    return Response({"user": user_data(user)}, status=status.HTTP_201_CREATED)
+    return issue_tokens(Response({"user": user_data(user)}, status=status.HTTP_201_CREATED), user)
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@public_endpoint
 @throttle_classes([LoginRateThrottle])
-@csrf_protect
 def sign_in(request):
+    require_client_header(request)
     serializer = SignInSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     identifier = serializer.validated_data["identifier"]
@@ -82,15 +106,22 @@ def sign_in(request):
     if not identifier:
         return Response({"detail": "Enter your username or email and password."}, status=status.HTTP_400_BAD_REQUEST)
 
+    # Besides the per-address limit, lock an account name after repeated wrong passwords, so
+    # guessing from many addresses does not help either.
+    failures_key = f"auth-failures:{identifier.lower()}"
+    if cache.get(failures_key, 0) >= MAX_FAILED_SIGN_INS:
+        return Response({"detail": "Too many failed attempts for this account. Try again in 15 minutes."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
     user = User.objects.filter(username__iexact=identifier).first()
     if user is None and "@" in identifier:
         user = User.objects.filter(email__iexact=identifier).first()
     authenticated_user = authenticate(request, username=user.username if user else identifier, password=password)
     if authenticated_user is None:
+        cache.set(failures_key, cache.get(failures_key, 0) + 1, FAILED_SIGN_IN_WINDOW)
         return Response({"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
+    cache.delete(failures_key)
 
-    login(request, authenticated_user)
-    return Response({"user": user_data(authenticated_user)})
+    return issue_tokens(Response({"user": user_data(authenticated_user)}), authenticated_user)
 
 
 def google_username(email, subject):
@@ -104,10 +135,10 @@ def google_username(email, subject):
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@public_endpoint
 @throttle_classes([GoogleRateThrottle])
-@csrf_protect
 def google_sign_in(request):
+    require_client_header(request)
     if not settings.GOOGLE_OAUTH_CLIENT_ID:
         return Response({"detail": "Google sign-in is not configured on this server."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
@@ -149,8 +180,29 @@ def google_sign_in(request):
             )
             ExternalIdentity.objects.create(provider="google", subject=subject, user=user, email=email)
 
-    login(request, user)
-    return Response({"user": user_data(user)})
+    if not user.is_active:
+        return Response({"detail": "This account has been disabled."}, status=status.HTTP_403_FORBIDDEN)
+    return issue_tokens(Response({"user": user_data(user)}), user)
+
+
+@api_view(["POST"])
+@public_endpoint
+@throttle_classes([RefreshRateThrottle])
+def refresh_session(request):
+    """Swaps the refresh cookie for a new access token, rotating the refresh token as it goes."""
+    require_client_header(request)
+    serializer = TokenRefreshSerializer(data={"refresh": request.COOKIES.get(REFRESH_COOKIE, "")})
+    try:
+        serializer.is_valid(raise_exception=True)
+        tokens = serializer.validated_data
+        user = User.objects.get(pk=RefreshToken(tokens["refresh"])["user_id"], is_active=True)
+    except (TokenError, InvalidToken, ValidationError, User.DoesNotExist, KeyError):
+        response = Response({"detail": "Your session has ended. Sign in again."}, status=status.HTTP_401_UNAUTHORIZED)
+        clear_refresh_cookie(response)
+        return response
+    response = Response({"user": user_data(user), "access": tokens["access"], "accessExpiresIn": int(settings.SIMPLE_JWT["ACCESS_TOKEN_LIFETIME"].total_seconds())})
+    set_refresh_cookie(response, tokens["refresh"])
+    return response
 
 
 @api_view(["GET"])
@@ -159,7 +211,16 @@ def current_user(request):
 
 
 @api_view(["POST"])
-@csrf_protect
+@public_endpoint
 def sign_out(request):
-    logout(request)
-    return Response(status=status.HTTP_204_NO_CONTENT)
+    """Blacklists the refresh token so it can never be used again, and removes the cookie."""
+    require_client_header(request)
+    token = request.COOKIES.get(REFRESH_COOKIE)
+    if token:
+        try:
+            RefreshToken(token).blacklist()
+        except TokenError:
+            pass
+    response = Response(status=status.HTTP_204_NO_CONTENT)
+    clear_refresh_cookie(response)
+    return response

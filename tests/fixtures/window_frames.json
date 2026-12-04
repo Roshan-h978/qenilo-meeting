@@ -1,0 +1,26 @@
+{
+  "description": "Hand-checked window shared by tests/engagement.test.mjs and ml/test_features.py so the browser and the trainer compute identical features.",
+  "baseline": {"yaw": 2, "pitch": -3, "ear": 0.3, "gazeH": 0, "gazeV": 0},
+  "frames": [
+    {"t": 0, "face": true, "yaw": 2, "pitch": -3, "ear": 0.3, "blink": 0, "gazeH": 0, "gazeV": 0},
+    {"t": 1, "face": true, "yaw": 40, "pitch": -3, "ear": 0.3, "blink": 0, "gazeH": 0, "gazeV": 0},
+    {"t": 2, "face": true, "yaw": 2, "pitch": 20, "ear": 0.3, "blink": 0, "gazeH": 0, "gazeV": 0},
+    {"t": 3, "face": false},
+    {"t": 4, "face": true, "yaw": 2, "pitch": -3, "ear": 0.2, "blink": 0, "gazeH": 0, "gazeV": 0},
+    {"t": 5, "face": true, "yaw": 2, "pitch": -3, "ear": 0.3, "blink": 0.8, "gazeH": 0, "gazeV": 0},
+    {"t": 6, "face": true, "yaw": 2, "pitch": -3, "ear": 0.3, "blink": 0, "gazeH": 0.5, "gazeV": 0},
+    {"t": 7, "face": false},
+    {"t": 8, "face": true, "yaw": 2, "pitch": -3, "ear": 0.3, "blink": 0, "gazeH": 0, "gazeV": 0},
+    {"t": 9, "face": true, "yaw": 2, "pitch": -3, "ear": 0.1, "blink": 0, "gazeH": 0, "gazeV": 0}
+  ],
+  "expected": {
+    "face_ratio": 0.8,
+    "head_away_ratio": 0.25,
+    "gaze_off_ratio": 0.125,
+    "eyes_closed_ratio": 0.375,
+    "yaw_dev_mean": 4.75,
+    "pitch_dev_mean": 2.875,
+    "blink_rate": 13.333333333333334,
+    "head_motion": 17.428571428571427
+  }
+}

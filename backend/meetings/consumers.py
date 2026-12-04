@@ -7,7 +7,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.core.cache import cache
 from django.utils import timezone
 
-from meetings.models import MeetingRoom, RoomMembership
+from meetings.models import RoomMembership
 
 SIGNAL_TYPES = {"offer", "answer", "ice_candidate"}
 MAX_SIGNAL_BYTES = 64 * 1024
@@ -38,7 +38,7 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
         self.user_group_name = f"user_{self.user_id}"
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         await self.channel_layer.group_add(self.user_group_name, self.channel_name)
-        await self.accept()
+        await self.accept(subprotocol=self.scope.get("accepted_subprotocol"))
         await self.send_json({
             "type": "ready",
             "roomCode": self.room_code,

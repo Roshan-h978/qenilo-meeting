@@ -1,5 +1,8 @@
 from django.contrib.auth import get_user_model, password_validation
+from django.db import transaction
 from rest_framework import serializers
+
+from accounts.models import Profile
 
 User = get_user_model()
 
@@ -8,6 +11,11 @@ class RegistrationSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150, min_length=3, trim_whitespace=True)
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
+    role = serializers.ChoiceField(
+        choices=(Profile.Role.STUDENT, Profile.Role.INSTRUCTOR),
+        default=Profile.Role.STUDENT,
+        required=False,
+    )
 
     def validate_username(self, value):
         User._meta.get_field("username").run_validators(value)
@@ -26,5 +34,9 @@ class RegistrationSerializer(serializers.Serializer):
         password_validation.validate_password(value, user=user)
         return value
 
+    @transaction.atomic
     def create(self, validated_data):
-        return User.objects.create_user(**validated_data)
+        role = validated_data.pop("role", Profile.Role.STUDENT)
+        user = User.objects.create_user(**validated_data)
+        Profile.objects.create(user=user, role=role)
+        return user

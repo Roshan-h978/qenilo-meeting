@@ -2,29 +2,23 @@ import React, { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
 import Icon from './Icon.jsx';
 
-export default function PageHeader({ onHome, activePage, upcomingCount = 0, username, onOpenRecent, onOpenCalendar, onOpenSettings, onOpenSignIn, onSignOut, signingOut }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+export default function PageHeader({ sectionLinks, onHome, activePage, upcomingCount = 0, username, role, onOpenLearn, onOpenTeach, onOpenMeetings, onOpenRecent, onOpenCalendar, onOpenSettings, onOpenSignIn, onSignOut, signingOut }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef(null);
+  const teaches = role === 'instructor' || role === 'admin';
   const links = [
-    { id: 'home', label: 'Meetings', icon: 'video', onClick: onHome },
+    username && { id: 'learn', label: 'Learn', icon: 'learn', onClick: onOpenLearn },
+    teaches && { id: 'teach', label: 'Teach', icon: 'book', onClick: onOpenTeach },
+    { id: 'meetings', label: 'Meetings', icon: 'video', onClick: onOpenMeetings },
     { id: 'recent', label: 'Recent', icon: 'clock', onClick: onOpenRecent },
     { id: 'calendar', label: 'Calendar', icon: 'calendar', onClick: onOpenCalendar, count: upcomingCount },
-  ];
+  ].filter(Boolean);
+  // On phones the same links sit in a bar at the bottom of the screen, within thumb reach.
+  const tabs = username ? links : [{ id: 'home', label: 'Home', icon: 'learn', onClick: onHome }, ...links];
 
   useEffect(() => {
-    setMenuOpen(false);
     setProfileOpen(false);
   }, [activePage]);
-
-  useEffect(() => {
-    if (!menuOpen) return undefined;
-    const closeOnEscape = event => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [menuOpen]);
 
   useEffect(() => {
     if (!profileOpen) return undefined;
@@ -39,33 +33,33 @@ export default function PageHeader({ onHome, activePage, upcomingCount = 0, user
     };
   }, [profileOpen]);
 
-  const goHome = () => {
-    setMenuOpen(false);
-    onHome?.();
-  };
-
-  return <header className="dashboard-topbar">
-    <Brand onClick={goHome}/>
-    <div className="nav-header-actions">
-      <button className="nav-mobile-toggle" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="qenilo-main-navigation" onClick={() => setMenuOpen(open => !open)}>
-        <Icon name={menuOpen ? 'close' : 'menu'} size={19}/><span>{menuOpen ? 'Close' : 'Menu'}</span>
-      </button>
-    </div>
-    <nav id="qenilo-main-navigation" className={`dashboard-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
-      <ul className="nav-links">{links.map(link => <li key={link.id}><button className={`nav-link ${activePage === link.id ? 'is-active' : ''}`} type="button" onClick={() => { setMenuOpen(false); link.onClick?.(); }} aria-current={activePage === link.id ? 'page' : undefined}>
-        <Icon name={link.icon} size={17}/><span>{link.label}</span>{link.count > 0 && <span className="nav-count">{link.count}</span>}
-      </button></li>)}</ul>
-      <div className="nav-account">{username ? <div className="nav-profile" ref={profileRef}>
-        <button className={`nav-profile-trigger ${activePage === 'settings' ? 'is-active' : ''}`} type="button" aria-expanded={profileOpen} aria-controls="qenilo-profile-menu" aria-current={activePage === 'settings' ? 'page' : undefined} onClick={() => { setProfileOpen(open => !open); setMenuOpen(false); }}>
-          <span className="nav-user-avatar" aria-hidden="true">{username.trim().charAt(0).toUpperCase()}</span><span className="nav-user-name">{username}</span><span className="nav-profile-chevron" aria-hidden="true">⌄</span>
+  return <>
+    <header className="dashboard-topbar">
+      <Brand onClick={onHome}/>
+      <nav className="dashboard-nav" aria-label="Main navigation">
+        <ul className="nav-links">{(sectionLinks || links).map(link => <li key={link.id}><button className={`nav-link ${activePage === link.id ? 'is-active' : ''}`} type="button" onClick={() => link.onClick?.()} aria-current={activePage === link.id ? 'page' : undefined}>
+          {link.icon && <Icon name={link.icon} size={17}/>}<span>{link.label}</span>{link.count > 0 && <span className="nav-count">{link.count}</span>}
+        </button></li>)}</ul>
+        <div className="nav-account">{username ? <div className="nav-profile" ref={profileRef}>
+          <button className={`nav-profile-trigger ${activePage === 'settings' ? 'is-active' : ''}`} type="button" aria-label={`Account menu for ${username}`} aria-expanded={profileOpen} aria-controls="qenilo-profile-menu" aria-current={activePage === 'settings' ? 'page' : undefined} onClick={() => setProfileOpen(open => !open)}>
+            <span className="nav-user-avatar" aria-hidden="true">{username.trim().charAt(0).toUpperCase()}</span><span className="nav-user-name">{username}</span><span className="nav-profile-chevron" aria-hidden="true">⌄</span>
+          </button>
+          {profileOpen && <div className="nav-profile-menu" id="qenilo-profile-menu">
+            <div className="nav-profile-summary"><span>Signed in as {teaches ? 'instructor' : 'student'}</span><strong>{username}</strong></div>
+            <button className="nav-profile-item" type="button" aria-current={activePage === 'settings' ? 'page' : undefined} onClick={() => { setProfileOpen(false); onOpenSettings?.(); }}><Icon name="settings" size={17}/><span>Settings</span></button>
+            <button className="nav-profile-item" type="button" onClick={() => { setProfileOpen(false); onOpenSignIn?.(); }}>Switch account</button>
+            <button className="nav-profile-item is-danger" type="button" onClick={onSignOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
+          </div>}
+        </div> : <button className="nav-signin" type="button" onClick={() => onOpenSignIn()}>Sign in</button>}</div>
+      </nav>
+    </header>
+    <nav className="mobile-tabbar" aria-label="Main navigation">
+      <ul style={{ '--tab-count': tabs.length }}>{tabs.map(tab => <li key={tab.id}>
+        <button className={`mobile-tab ${activePage === tab.id ? 'is-active' : ''}`} type="button" onClick={() => tab.onClick?.()} aria-current={activePage === tab.id ? 'page' : undefined}>
+          <span className="mobile-tab-icon"><Icon name={tab.icon} size={21}/>{tab.count > 0 && <span className="mobile-tab-count">{tab.count}</span>}</span>
+          <span>{tab.label}</span>
         </button>
-        {profileOpen && <div className="nav-profile-menu" id="qenilo-profile-menu">
-          <div className="nav-profile-summary"><span>Signed in as</span><strong>{username}</strong></div>
-          <button className="nav-profile-item" type="button" aria-current={activePage === 'settings' ? 'page' : undefined} onClick={() => { setProfileOpen(false); onOpenSettings?.(); }}><Icon name="settings" size={17}/><span>Settings</span></button>
-          <button className="nav-profile-item" type="button" onClick={() => { setProfileOpen(false); onOpenSignIn?.(); }}>Switch account</button>
-          <button className="nav-profile-item is-danger" type="button" onClick={onSignOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
-        </div>}
-      </div> : <button className="nav-signin" type="button" onClick={() => { setMenuOpen(false); onOpenSignIn(); }}>Sign in</button>}</div>
+      </li>)}</ul>
     </nav>
-  </header>;
+  </>;
 }

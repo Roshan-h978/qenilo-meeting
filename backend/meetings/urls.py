@@ -1,6 +1,13 @@
 from django.urls import path
 
-from meetings.views import create_room, ice_server_config, join_room, leave_room, room_detail, room_heartbeat
+from meetings.views import (
+    create_room,
+    ice_server_config,
+    join_room,
+    leave_room,
+    room_detail,
+    room_heartbeat,
+)
 
 urlpatterns = [
     path("ice-config/", ice_server_config, name="room-ice-config"),
