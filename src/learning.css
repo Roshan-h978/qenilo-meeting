@@ -414,3 +414,17 @@
 @media (prefers-reduced-motion: reduce) {
   .course-card, .intervention-card, .self-report, .learn-spinner, .live-indicator.is-live svg { animation: none; transition: none; }
 }
+
+/* ---------- Progress page ---------- */
+.progress-tabs { display: inline-flex; gap: 4px; margin-bottom: 20px; padding: 4px; border: 1px solid var(--learn-line); border-radius: 999px; background: var(--learn-panel); }
+.progress-tabs button { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--learn-muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.progress-tabs button.is-active { background: var(--q-blue); color: #fff; }
+.progress-list li { padding: 0; }
+.progress-list button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.progress-list button > span:first-child { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.progress-list small { color: var(--learn-muted); font-size: 12px; }
+.progress-list button:hover strong:first-child { color: var(--q-blue); }
+.progress-meter { flex: 0 0 90px; height: 8px; overflow: hidden; border-radius: 999px; background: var(--learn-line); }
+.progress-meter i { display: block; height: 100%; border-radius: inherit; background: var(--q-blue); }
+.progress-note { margin: 14px 0 0; color: var(--learn-muted); font-size: 14px; }
+@media (max-width: 600px) { .progress-meter { display: none; } .progress-tabs { display: flex; } .progress-tabs button { flex: 1; justify-content: center; } }

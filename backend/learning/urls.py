@@ -24,5 +24,6 @@ urlpatterns = [
     path("sessions/<uuid:session_id>/end/", views.session_end, name="learning-session-end"),
     path("interventions/<int:intervention_id>/resolve/", views.resolve_intervention, name="learning-intervention-resolve"),
     path("interventions/<int:intervention_id>/answer/", views.answer_intervention, name="learning-intervention-answer"),
+    path("me/progress/", views.my_progress, name="learning-my-progress"),
     path("me/data/", views.my_data, name="learning-my-data"),
 ]

@@ -102,3 +102,47 @@ export function StateShareBar({ shares, title = 'Time in each state' }) {
     </ul>
   </figure>;
 }
+
+/** Daily study time as bars, with that day's attention as a line on a 0-100 % scale. */
+export function DailyProgressChart({ days, title = 'Your last 30 days' }) {
+  const frameRef = useRef(null);
+  const WIDTH = useWidth(frameRef);
+  const [hover, setHover] = useState(null);
+  if (!days?.some(day => day.studySeconds > 0)) return <p className="chart-empty" ref={frameRef}>Finish a lesson to start your progress chart.</p>;
+  const pad = { top: 16, right: 44, bottom: 30, left: 44 };
+  const plotW = WIDTH - pad.left - pad.right;
+  const plotH = HEIGHT - pad.top - pad.bottom;
+  const maxMinutes = Math.max(5, ...days.map(day => Math.ceil(day.studySeconds / 60)));
+  const step = plotW / days.length;
+  const barW = Math.max(3, step * 0.62);
+  const xMid = index => pad.left + step * index + step / 2;
+  const yMinutes = minutes => pad.top + (1 - minutes / maxMinutes) * plotH;
+  const yAttention = value => pad.top + (1 - value) * plotH;
+  const linePoints = days.map((day, index) => ({ day, index })).filter(({ day }) => day.attention != null);
+  const line = linePoints.map(({ day, index }, i) => `${i ? 'L' : 'M'}${xMid(index).toFixed(1)},${yAttention(day.attention).toFixed(1)}`).join(' ');
+  const label = iso => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const hovered = hover != null ? days[hover] : null;
+  return <figure className="chart">
+    <figcaption className="chart-title">{title}</figcaption>
+    <div className="chart-frame" ref={frameRef}>
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`${title}: study minutes per day and attention`} onPointerLeave={() => setHover(null)}>
+        {[0, 0.5, 1].map(value => <g key={value}>
+          <line className="chart-grid" x1={pad.left} x2={WIDTH - pad.right} y1={yAttention(value)} y2={yAttention(value)}/>
+          <text className="chart-axis" x={pad.left - 8} y={yAttention(value) + 4} textAnchor="end">{Math.round(maxMinutes * value)}m</text>
+          <text className="chart-axis" x={WIDTH - pad.right + 8} y={yAttention(value) + 4}>{value * 100}%</text>
+        </g>)}
+        {days.map((day, index) => <g key={day.date} onPointerEnter={() => setHover(index)}>
+          <rect x={pad.left + step * index} y={pad.top} width={step} height={plotH} fill="transparent"/>
+          {day.studySeconds > 0 && <rect x={xMid(index) - barW / 2} y={yMinutes(day.studySeconds / 60)} width={barW} height={Math.max(2, plotH - (yMinutes(day.studySeconds / 60) - pad.top))} rx="3" fill="#93b4fb" opacity={hover == null || hover === index ? 1 : 0.5}/>}
+        </g>)}
+        {line && <path d={line} fill="none" stroke={LINE} strokeWidth="2" strokeLinejoin="round" pointerEvents="none"/>}
+        {linePoints.map(({ day, index }) => <circle key={day.date} cx={xMid(index)} cy={yAttention(day.attention)} r={hover === index ? 5 : 3} fill={LINE} pointerEvents="none"/>)}
+        {[0, Math.floor(days.length / 2), days.length - 1].map(index => <text key={index} className="chart-axis" x={xMid(index)} y={HEIGHT - 8} textAnchor="middle">{label(days[index].date)}</text>)}
+      </svg>
+      {hovered && <div className="chart-tooltip" style={{ left: `${Math.min(Math.max(xMid(hover), 70), WIDTH - 70)}px` }}>
+        <strong>{label(hovered.date)}</strong><span>{Math.round(hovered.studySeconds / 60)} min studied</span><span>Attention {percent(hovered.attention)}</span>
+      </div>}
+    </div>
+    <ul className="state-legend"><li><i style={{ background: '#93b4fb' }} aria-hidden="true"/>Minutes studied</li><li><i style={{ background: LINE }} aria-hidden="true"/>Attention</li></ul>
+  </figure>;
+}

@@ -25,7 +25,7 @@ class RoomCreateSerializer(serializers.Serializer):
 
 def room_data(room, include_participants=True):
     now = timezone.now()
-    members = room.memberships.select_related("user", "room").filter(left_at__isnull=True)
+    members = room.memberships.select_related("user", "room").filter(left_at__isnull=True, removed_at__isnull=True)
     participants = [participant_data(member, now) for member in members] if include_participants else []
     return {
         "id": str(room.id),
@@ -33,7 +33,25 @@ def room_data(room, include_participants=True):
         "title": room.title,
         "host": {"id": room.host_id, "username": room.host.username},
         "isActive": room.is_active,
+        "isLocked": room.is_locked,
+        "micsLocked": room.mics_locked,
+        "camerasLocked": room.cameras_locked,
         "createdAt": room.created_at,
         "participants": participants,
         "participantCount": sum(person["isPresent"] for person in participants),
+    }
+
+
+def room_preview(room):
+    """What an invite link shows before joining: no participant names, only a count."""
+    active_since = timezone.now() - timedelta(seconds=PRESENCE_WINDOW_SECONDS)
+    return {
+        "code": room.code,
+        "title": room.title,
+        "host": {"username": room.host.username},
+        "isActive": room.is_active,
+        "isLocked": room.is_locked,
+        "participantCount": room.memberships.filter(
+            left_at__isnull=True, removed_at__isnull=True, last_seen__gte=active_since,
+        ).count(),
     }

@@ -99,8 +99,14 @@ class RoleTests(TestCase):
 
 
 class CourseApiTests(LearningFixture):
-    def test_only_instructors_create_courses(self):
-        self.assertEqual(self.student_api.post("/api/learning/courses/", {"title": "Mine"}).status_code, 403)
+    def test_students_can_also_create_and_teach_their_own_courses(self):
+        own = self.student_api.post("/api/learning/courses/", {"title": "Peer tutoring", "description": "Taught by a student"})
+        self.assertEqual(own.status_code, 201)
+        course_id = own.json()["course"]["id"]
+        self.assertEqual(self.student_api.post(f"/api/learning/courses/{course_id}/lessons/", {"title": "Week 1"}).status_code, 201)
+        self.assertEqual(self.student_api.get("/api/learning/courses/?scope=teaching").json()["courses"][0]["title"], "Peer tutoring")
+        # Teaching your own course never lets you change someone else's.
+        self.assertEqual(self.student_api.patch(f"/api/learning/courses/{self.course.pk}/", {"title": "Hijack"}).status_code, 403)
         response = self.teacher_api.post("/api/learning/courses/", {"title": "Networks", "description": "Intro"})
         self.assertEqual(response.status_code, 201)
         self.assertFalse(response.json()["course"]["isPublished"])
@@ -376,3 +382,30 @@ class ThrottleTests(LearningFixture):
             # Reading is never throttled.
             self.assertEqual(self.student_api.get(f"/api/learning/sessions/{session_id}/").status_code, 200)
         cache.clear()
+
+
+class ProgressTests(LearningFixture):
+    def test_everyone_sees_their_own_learning_and_teaching_performance(self):
+        session_id = self.start()
+        samples = [{"offset": i, "video": i, "state": "engaged" if i < 30 else "disengaged"} for i in range(40)]
+        self.assertEqual(self.student_api.post(f"/api/learning/sessions/{session_id}/samples/", {"samples": samples}).status_code, 201)
+        self.assertEqual(self.student_api.post(f"/api/learning/sessions/{session_id}/end/", {}).status_code, 200)
+
+        learning = self.student_api.get("/api/learning/me/progress/").json()["learning"]
+        self.assertEqual(learning["sessionCount"], 1)
+        self.assertEqual(learning["studySeconds"], 40)
+        self.assertEqual(learning["attention"], 0.75)
+        self.assertEqual(learning["streakDays"], 1)
+        self.assertEqual(len(learning["daily"]), 30)
+        self.assertEqual(learning["daily"][-1]["studySeconds"], 40)
+        self.assertEqual(learning["courses"][0]["title"], "Databases")
+
+        # The student teaches nothing yet; the teacher sees their students' results, not their own previews.
+        self.assertEqual(self.student_api.get("/api/learning/me/progress/").json()["teaching"]["courseCount"], 0)
+        teaching = self.teacher_api.get("/api/learning/me/progress/").json()["teaching"]
+        self.assertEqual(teaching["courseCount"], 1)
+        self.assertEqual(teaching["studentCount"], 1)
+        self.assertEqual(teaching["studySeconds"], 40)
+        self.assertEqual(teaching["weakestLessons"][0]["title"], "Normalisation")
+        self.assertEqual(self.outsider_api.get("/api/learning/me/progress/").json()["learning"]["sessionCount"], 0)
+

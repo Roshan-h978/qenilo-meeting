@@ -455,6 +455,12 @@ def my_sessions(request):
     ]})
 
 
+@api_view(["GET"])
+def my_progress(request):
+    """Everyone's own performance: how they learn and, for courses they teach, how their students do."""
+    return Response({"learning": analytics.learner_progress(request.user), "teaching": analytics.teaching_progress(request.user)})
+
+
 @api_view(["GET", "DELETE"])
 @throttle_classes([DataExportThrottle])
 def my_data(request):

@@ -24,7 +24,7 @@ export default function CoursePage({ courseId, navigation, navigate, toast, onTo
   };
 
   return <LearningShell navigation={navigation} activePage="learn" toast={toast}>
-    {loading && !course ? <Loading/> : error ? <ErrorNotice message={error} onRetry={reload}/> : course && <>
+    {loading && !course ? <Loading variant="list"/> : error ? <ErrorNotice message={error} onRetry={reload}/> : course && <>
       <PageTitle
         onBack={() => navigate('learn')}
         backLabel="All courses"

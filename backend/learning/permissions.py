@@ -1,11 +1,12 @@
 from rest_framework.exceptions import NotFound, PermissionDenied
 
-from accounts.models import Profile, user_role
 from learning.models import Course, Enrollment, Lesson, StudySession
 
 
 def is_instructor(user):
-    return user_role(user) in {Profile.Role.INSTRUCTOR, Profile.Role.ADMIN}
+    """Every signed-in account can teach: students may create and run their own courses too.
+    Course changes stay limited to each course's own instructor (see can_manage_course)."""
+    return bool(user and user.is_authenticated and user.is_active)
 
 
 def can_manage_course(user, course):
@@ -18,7 +19,7 @@ def is_enrolled(user, course):
 
 def require_instructor(user):
     if not is_instructor(user):
-        raise PermissionDenied("Only instructors can do this.")
+        raise PermissionDenied("Sign in to create and teach courses.")
 
 
 def get_course_for_viewer(user, course_id):

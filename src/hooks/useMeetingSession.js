@@ -1,6 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const emptyOutcomes = () => ({ notes: '', decisions: [], actions: [] });
+
+// Ask for a sharp, front-facing picture. Without these hints many browsers pick 640x480, which looks soft
+// and badly proportioned once it is scaled up to fill a large tile.
+export const CAMERA_CONSTRAINTS = {
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+  aspectRatio: { ideal: 16 / 9 },
+  frameRate: { ideal: 30, max: 30 },
+  facingMode: 'user',
+};
 
 function readHistory() {
   try {
@@ -23,30 +33,38 @@ function readHistory() {
   }
 }
 
+export function formatElapsed(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+  const rest = String(seconds % 60).padStart(2, '0');
+  return hours ? `${hours}:${minutes}:${rest}` : `${minutes}:${rest}`;
+}
+
 export default function useMeetingSession({ settings, active, onToast }) {
   const [history, setHistory] = useState(readHistory);
   const [title, setTitle] = useState('');
+  // Only the start time is state. The ticking clock lives in its own small component, so the whole app
+  // no longer re-renders every second during a call.
   const [startedAt, setStartedAt] = useState(Date.now());
-  const [elapsed, setElapsed] = useState(0);
   const [micOn, setMicOn] = useState(true);
   const [cameraOn, setCameraOn] = useState(true);
   const [shareActive, setShareActive] = useState(false);
   const [localStream, setLocalStream] = useState(null);
   const [screenStream, setScreenStream] = useState(null);
   const [outcomes, setOutcomes] = useState(emptyOutcomes);
-  const [outcomesOpen, setOutcomesOpen] = useState(false);
   const localStreamRef = useRef(null);
   const screenStreamRef = useRef(null);
+  const mediaChoiceRef = useRef({ micOn: true, cameraOn: true });
 
   useEffect(() => {
     try { window.localStorage.setItem('qenilo-meeting-history', JSON.stringify(history)); } catch { /* Browser storage can be disabled. */ }
   }, [history]);
 
-  useEffect(() => {
-    if (!active) return undefined;
-    const timer = window.setInterval(() => setElapsed(seconds => seconds + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, [active]);
+  const audioConstraints = useCallback(() => ({
+    noiseSuppression: settings.noiseSuppression,
+    echoCancellation: settings.echoCancellation,
+    autoGainControl: settings.autoGainControl,
+  }), [settings.noiseSuppression, settings.echoCancellation, settings.autoGainControl]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -60,19 +78,15 @@ export default function useMeetingSession({ settings, active, onToast }) {
       setScreenStream(null);
       setShareActive(false);
     };
-    if (!settings.microphoneOn && !settings.cameraOn) return releaseStreams;
+    const { micOn: wantMic, cameraOn: wantCamera } = mediaChoiceRef.current;
+    if (!wantMic && !wantCamera) return releaseStreams;
     if (!navigator.mediaDevices?.getUserMedia) {
       onToast('This browser does not support camera and microphone access');
       setMicOn(false);
       setCameraOn(false);
       return releaseStreams;
     }
-    const audio = settings.microphoneOn ? {
-      noiseSuppression: settings.noiseSuppression,
-      echoCancellation: settings.echoCancellation,
-      autoGainControl: settings.autoGainControl,
-    } : false;
-    navigator.mediaDevices.getUserMedia({ audio, video: settings.cameraOn })
+    navigator.mediaDevices.getUserMedia({ audio: wantMic ? audioConstraints() : false, video: wantCamera ? CAMERA_CONSTRAINTS : false })
       .then(stream => {
         if (cancelled) {
           stream.getTracks().forEach(track => track.stop());
@@ -83,29 +97,31 @@ export default function useMeetingSession({ settings, active, onToast }) {
       })
       .catch(() => {
         onToast('Allow camera and microphone access in your browser to use those devices');
-        if (settings.microphoneOn) setMicOn(false);
-        if (settings.cameraOn) setCameraOn(false);
+        setMicOn(false);
+        setCameraOn(false);
       });
     return () => {
       cancelled = true;
       releaseStreams();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  const timeLabel = useMemo(() => `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`, [elapsed]);
-
-  const start = (meetingTitle, savedOutcomes) => {
-    const nextTitle = meetingTitle.trim();
+  const start = (meetingTitle, savedOutcomes, media) => {
+    const nextTitle = (meetingTitle || '').trim();
     if (!nextTitle) {
       onToast('Add a meeting title to continue');
       return false;
     }
+    const choice = {
+      micOn: media?.micOn ?? settings.microphoneOn,
+      cameraOn: media?.cameraOn ?? settings.cameraOn,
+    };
+    mediaChoiceRef.current = choice;
     setTitle(nextTitle);
     setStartedAt(Date.now());
-    setElapsed(0);
-    setMicOn(settings.microphoneOn);
-    setCameraOn(settings.cameraOn);
-    setOutcomesOpen(false);
+    setMicOn(choice.micOn);
+    setCameraOn(choice.cameraOn);
     setOutcomes(savedOutcomes ? {
       notes: savedOutcomes.notes || '',
       decisions: Array.isArray(savedOutcomes.decisions) ? savedOutcomes.decisions : [],
@@ -114,45 +130,59 @@ export default function useMeetingSession({ settings, active, onToast }) {
     return true;
   };
 
-  const setMediaEnabled = async (kind) => {
+  /** Turns the mic or camera on or off. `force` sets a state instead of toggling. */
+  const setMediaEnabled = async (kind, force) => {
     const isVideo = kind === 'video';
     const currentlyOn = isVideo ? cameraOn : micOn;
+    const next = typeof force === 'boolean' ? force : !currentlyOn;
     const setEnabled = isVideo ? setCameraOn : setMicOn;
     const existingTrack = localStreamRef.current?.getTracks().find(track => track.kind === kind && track.readyState === 'live');
-    if (currentlyOn && existingTrack) {
-      existingTrack.enabled = false;
+    if (!next) {
+      if (existingTrack) {
+        if (isVideo) {
+          // Stop the camera completely, like Google Meet, so its light goes off.
+          existingTrack.stop();
+          localStreamRef.current.removeTrack(existingTrack);
+          const rest = new MediaStream(localStreamRef.current.getTracks());
+          localStreamRef.current = rest;
+          setLocalStream(rest);
+        } else {
+          existingTrack.enabled = false;
+        }
+      }
       setEnabled(false);
-      return;
+      return true;
     }
     if (existingTrack) {
       existingTrack.enabled = true;
       setEnabled(true);
-      return;
+      return true;
     }
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
-      const audio = {
-        noiseSuppression: settings.noiseSuppression,
-        echoCancellation: settings.echoCancellation,
-        autoGainControl: settings.autoGainControl,
-      };
-      const newStream = await navigator.mediaDevices.getUserMedia(isVideo ? { video: true, audio: false } : { audio, video: false });
+      const newStream = await navigator.mediaDevices.getUserMedia(isVideo ? { video: CAMERA_CONSTRAINTS, audio: false } : { audio: audioConstraints(), video: false });
       const currentTracks = localStreamRef.current?.getTracks().filter(track => track.readyState === 'live') || [];
       const combined = new MediaStream([...currentTracks, ...newStream.getTracks()]);
       localStreamRef.current = combined;
       setLocalStream(combined);
       setEnabled(true);
+      return true;
     } catch {
       onToast(`Allow ${isVideo ? 'camera' : 'microphone'} access in your browser to turn it on`);
+      return false;
     }
+  };
+
+  const stopScreenShare = () => {
+    screenStreamRef.current?.getTracks().forEach(track => track.stop());
+    screenStreamRef.current = null;
+    setScreenStream(null);
+    setShareActive(false);
   };
 
   const toggleScreenShare = async () => {
     if (screenStreamRef.current) {
-      screenStreamRef.current.getTracks().forEach(track => track.stop());
-      screenStreamRef.current = null;
-      setScreenStream(null);
-      setShareActive(false);
+      stopScreenShare();
       return;
     }
     if (!navigator.mediaDevices?.getDisplayMedia) {
@@ -160,11 +190,12 @@ export default function useMeetingSession({ settings, active, onToast }) {
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
       screenStreamRef.current = stream;
       setScreenStream(stream);
       setShareActive(true);
       stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (screenStreamRef.current !== stream) return;
         screenStreamRef.current = null;
         setScreenStream(null);
         setShareActive(false);
@@ -195,6 +226,7 @@ export default function useMeetingSession({ settings, active, onToast }) {
   };
 
   const finish = () => {
+    if (!title) return;
     const finishedAt = Date.now();
     const sessionStartedAt = Math.min(startedAt, finishedAt);
     setHistory(items => [{
@@ -204,18 +236,19 @@ export default function useMeetingSession({ settings, active, onToast }) {
       durationSeconds: Math.max(0, Math.floor((finishedAt - sessionStartedAt) / 1000)),
       outcomes,
     }, ...items].slice(0, 100));
+    setTitle('');
   };
 
   const updateDecision = (id, change) => setOutcomes(current => ({ ...current, decisions: change(current.decisions, id) }));
   const updateAction = (id, change) => setOutcomes(current => ({ ...current, actions: change(current.actions, id) }));
 
   return {
-    history, title, timeLabel, micOn, cameraOn, localStream, screenStream, shareActive, outcomes, outcomesOpen,
-    setOutcomesOpen,
+    history, title, startedAt, micOn, cameraOn, localStream, screenStream, shareActive, outcomes,
     start,
     finish,
     setMediaEnabled,
     toggleScreenShare,
+    stopScreenShare,
     addDecision,
     addAction,
     copyOutcomes,

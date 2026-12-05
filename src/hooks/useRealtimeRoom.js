@@ -6,36 +6,75 @@ const FALLBACK_ICE_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
-export default function useRealtimeRoom({ room, user, active, localStream, screenStream, onToast }) {
+export const REACTIONS = ['👍', '❤️', '😂', '😮', '👏', '🎉'];
+
+const sameState = (a = {}, b = {}) => ['micOn', 'cameraOn', 'handRaised', 'sharing', 'screenStreamId', 'cameraStreamId'].every(key => a[key] === b[key]);
+
+/**
+ * WebRTC mesh for one meeting room, plus the room's live state: who is here, their mic/camera/hand state,
+ * chat, reactions and the host's controls.
+ */
+export default function useRealtimeRoom({ room, user, active, localStream, screenStream, localState, onToast, onHostCommand, onRemoved, onEnded }) {
   const socketRef = useRef(null);
   const peersRef = useRef(new Map());
+  // Camera and microphone always travel in one stream with a fixed id, so turning the camera off and on
+  // again does not make a second tile appear for everyone else.
+  const cameraOutRef = useRef(null);
   const mediaRef = useRef({ localStream, screenStream });
+  const localStateRef = useRef(localState);
+  const callbacksRef = useRef({ onToast, onHostCommand, onRemoved, onEnded });
   const [participants, setParticipants] = useState([]);
   const [remoteStreams, setRemoteStreams] = useState([]);
+  const [peerStates, setPeerStates] = useState({});
   const [messages, setMessages] = useState([]);
+  const [reactions, setReactions] = useState([]);
   const [status, setStatus] = useState('offline');
   const [relayAvailable, setRelayAvailable] = useState(false);
+  const [hostId, setHostId] = useState(room?.host?.id ?? null);
+  const [roomState, setRoomState] = useState({ isLocked: false, micsLocked: false, camerasLocked: false });
+
+  callbacksRef.current = { onToast, onHostCommand, onRemoved, onEnded };
+  if (!cameraOutRef.current && typeof MediaStream !== 'undefined') cameraOutRef.current = new MediaStream();
+
+  const send = message => {
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify(message));
+      return true;
+    }
+    return false;
+  };
+
+  const sendState = () => send({ type: 'state', ...localStateRef.current, cameraStreamId: cameraOutRef.current?.id ?? null });
+
+  const syncPeerTracks = peer => {
+    const { localStream: camera, screenStream: screen } = mediaRef.current;
+    const wanted = new Map();
+    for (const track of camera?.getTracks() || []) if (track.readyState === 'live') wanted.set(track.id, { track, stream: cameraOutRef.current });
+    for (const track of screen?.getTracks() || []) if (track.readyState === 'live') wanted.set(track.id, { track, stream: screen });
+    for (const [trackId, sender] of peer.senders) {
+      if (wanted.has(trackId)) continue;
+      try { peer.connection.removeTrack(sender); } catch { /* closed connection */ }
+      peer.senders.delete(trackId);
+    }
+    for (const [trackId, { track, stream }] of wanted) {
+      if (peer.senders.has(trackId)) continue;
+      try { peer.senders.set(trackId, peer.connection.addTrack(track, stream)); } catch { /* closed connection */ }
+    }
+  };
 
   useEffect(() => {
     mediaRef.current = { localStream, screenStream };
-    for (const peer of peersRef.current.values()) {
-      const liveTracks = [localStream, screenStream].filter(Boolean).flatMap(stream => stream.getTracks()).filter(track => track.readyState === 'live');
-      const liveIds = new Set(liveTracks.map(track => track.id));
-      for (const stream of [localStream, screenStream].filter(Boolean)) {
-        for (const track of stream.getTracks()) {
-          if (track.readyState !== 'live' || peer.senders.has(track.id)) continue;
-          const sender = peer.connection.getSenders().find(existing => existing.track?.id === track.id) || peer.connection.addTrack(track, stream);
-          peer.senders.set(track.id, sender);
-        }
-      }
-      for (const [trackId, sender] of peer.senders) {
-        if (!liveIds.has(trackId)) {
-          sender.replaceTrack(null).catch(() => {});
-          peer.senders.delete(trackId);
-        }
-      }
-    }
+    for (const peer of peersRef.current.values()) syncPeerTracks(peer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localStream, screenStream]);
+
+  // Tell everyone when this participant's mic, camera, hand or screen share changes.
+  useEffect(() => {
+    const previous = localStateRef.current;
+    localStateRef.current = localState;
+    if (!sameState(previous, localState)) sendState();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localState?.micOn, localState?.cameraOn, localState?.handRaised, localState?.sharing, localState?.screenStreamId]);
 
   useEffect(() => {
     if (!active || !room?.code) {
@@ -43,11 +82,14 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       setRelayAvailable(false);
       setParticipants([]);
       setRemoteStreams([]);
+      setPeerStates({});
       setMessages([]);
+      setReactions([]);
       return undefined;
     }
 
     let disposed = false;
+    let finished = false;
     let heartbeatTimer;
     let reconnectTimer;
     let credentialRefreshTimer;
@@ -59,11 +101,13 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
     const peerConnections = peersRef.current;
     const socketPath = `/ws/rooms/${encodeURIComponent(room.code)}/`;
     setStatus('configuring');
-    setParticipants(room.participants || []);
+    setHostId(room.host?.id ?? null);
+    setRoomState({ isLocked: Boolean(room.isLocked), micsLocked: Boolean(room.micsLocked), camerasLocked: Boolean(room.camerasLocked) });
+    setParticipants((room.participants || []).filter(person => person.isPresent !== false).map(person => ({ ...person, isLocal: person.userId === user?.id })));
 
-    const send = message => {
-      if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify(message));
-    };
+    const toast = text => callbacksRef.current.onToast?.(text);
+    const nameOf = userId => peerNames.get(userId) || 'A participant';
+    const peerNames = new Map();
 
     const updatePeerStatus = (userId, connectionStatus) => {
       setParticipants(current => current.map(person => person.userId === userId ? { ...person, connectionStatus } : person));
@@ -81,6 +125,8 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
     const restartAllPeers = () => {
       for (const [userId, peer] of peerConnections) restartPeer(userId, peer);
     };
+
+    const dropRemoteStream = streamId => setRemoteStreams(current => current.filter(item => item.streamId !== streamId));
 
     const createPeer = userId => {
       const existing = peerConnections.get(userId);
@@ -105,12 +151,22 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       };
       connection.ontrack = event => {
         const stream = event.streams[0] || new MediaStream([event.track]);
-        setRemoteStreams(current => {
-          const existing = current.findIndex(item => item.streamId === stream.id);
-          const item = { userId, streamId: stream.id, stream };
-          if (existing === -1) return [...current, item];
-          return current.map((currentItem, index) => index === existing ? item : currentItem);
-        });
+        const refresh = () => {
+          if (!stream.getTracks().length) {
+            dropRemoteStream(stream.id);
+            return;
+          }
+          // A new object each time so tiles notice that the stream gained or lost a track.
+          setRemoteStreams(current => {
+            const item = { userId, streamId: stream.id, stream, version: (current.find(entry => entry.streamId === stream.id)?.version || 0) + 1 };
+            const index = current.findIndex(entry => entry.streamId === stream.id);
+            return index === -1 ? [...current, item] : current.map((entry, position) => position === index ? item : entry);
+          });
+        };
+        stream.onremovetrack = refresh;
+        stream.onaddtrack = refresh;
+        event.track.onended = refresh;
+        refresh();
       };
       connection.onconnectionstatechange = () => updatePeerStatus(userId, connection.connectionState);
       connection.oniceconnectionstatechange = () => {
@@ -141,13 +197,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         }
       };
 
-      for (const stream of [mediaRef.current.localStream, mediaRef.current.screenStream].filter(Boolean)) {
-        for (const track of stream.getTracks()) {
-          if (track.readyState !== 'live') continue;
-          const sender = connection.addTrack(track, stream);
-          peer.senders.set(track.id, sender);
-        }
-      }
+      syncPeerTracks(peer);
       updatePeerStatus(userId, 'connecting');
       return peer;
     };
@@ -159,6 +209,12 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       peerConnections.delete(userId);
       setRemoteStreams(current => current.filter(item => item.userId !== userId));
       setParticipants(current => current.filter(person => person.userId !== userId));
+      setPeerStates(current => {
+        if (!(userId in current)) return current;
+        const next = { ...current };
+        delete next[userId];
+        return next;
+      });
     };
 
     const handleSignal = async message => {
@@ -188,11 +244,91 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           if (connection.remoteDescription) await connection.addIceCandidate(message.payload);
           else peer.pendingCandidates.push(message.payload);
         }
-      } catch (error) {
+      } catch {
         if (message.type !== 'ice_candidate' || !peer.ignoreOffer) {
           updatePeerStatus(message.fromUserId, 'failed');
-          onToast(`Could not connect to ${participants.find(person => person.userId === message.fromUserId)?.username || 'a participant'}.`);
+          toast(`Could not connect to ${nameOf(message.fromUserId)}.`);
         }
+      }
+    };
+
+    const finishWith = callback => {
+      if (finished) return;
+      finished = true;
+      disposed = true;
+      callback?.();
+    };
+
+    const handleMessage = message => {
+      switch (message.type) {
+        case 'ready': {
+          setStatus('connected');
+          if (message.hostId !== undefined) setHostId(message.hostId);
+          if (message.room) setRoomState(message.room);
+          for (const person of message.participants || []) peerNames.set(person.userId, person.username);
+          setParticipants([
+            { userId: message.userId, username: user?.username || 'You', isHost: message.userId === message.hostId, isLocal: true },
+            ...(message.participants || []).map(person => ({ ...person, isLocal: false })),
+          ]);
+          for (const person of message.participants || []) createPeer(person.userId);
+          sendState();
+          break;
+        }
+        case 'heartbeat_ack':
+          lastHeartbeatAckAt = Date.now();
+          break;
+        case 'peer_joined':
+          if (message.userId === user?.id) return;
+          peerNames.set(message.userId, message.username);
+          setParticipants(current => current.some(person => person.userId === message.userId)
+            ? current
+            : [...current, { userId: message.userId, username: message.username || 'Participant', isHost: false, isLocal: false }]);
+          createPeer(message.userId);
+          // Let the newcomer know this participant's mic, camera and hand state.
+          sendState();
+          break;
+        case 'peer_disconnected':
+          if (message.userId === user?.id) return;
+          if (message.removed) toast(`${nameOf(message.userId)} was removed from the meeting`);
+          removePeer(message.userId);
+          break;
+        case 'peer_state': {
+          const { type: _type, userId, ...state } = message;
+          setPeerStates(current => sameState(current[userId], { ...current[userId], ...state }) ? current : { ...current, [userId]: { ...current[userId], ...state } });
+          break;
+        }
+        case 'offer':
+        case 'answer':
+        case 'ice_candidate':
+          handleSignal(message);
+          break;
+        case 'chat_message':
+          setMessages(current => [...current, message].slice(-200));
+          break;
+        case 'reaction': {
+          const id = crypto.randomUUID();
+          setReactions(current => [...current, { id, emoji: message.emoji, username: message.userId === user?.id ? 'You' : message.username }].slice(-12));
+          window.setTimeout(() => setReactions(current => current.filter(item => item.id !== id)), 4200);
+          break;
+        }
+        case 'room_state':
+          setRoomState({ isLocked: Boolean(message.isLocked), micsLocked: Boolean(message.micsLocked), camerasLocked: Boolean(message.camerasLocked) });
+          break;
+        case 'host_command':
+          if (message.action === 'remove') {
+            finishWith(() => callbacksRef.current.onRemoved?.());
+            return;
+          }
+          callbacksRef.current.onHostCommand?.(message.action, message);
+          break;
+        case 'meeting_ended':
+          finishWith(() => callbacksRef.current.onEnded?.());
+          break;
+        case 'error':
+          toast(message.detail);
+          break;
+        default:
+          break;
       }
     };
 
@@ -220,21 +356,21 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       socket = opened;
       socketRef.current = socket;
       socket.onopen = () => {
-      if (disposed) return;
-      reconnectAttempts = 0;
-      lastHeartbeatAckAt = Date.now();
-      setStatus('connected');
-      socket.send(JSON.stringify({ type: 'heartbeat' }));
-      if (heartbeatTimer) window.clearInterval(heartbeatTimer);
-      heartbeatTimer = window.setInterval(() => {
-        if (socket.readyState !== WebSocket.OPEN) return;
-        if (Date.now() - lastHeartbeatAckAt > 75000) {
-          socket.close(4000, 'Heartbeat timeout');
-          return;
-        }
+        if (disposed) return;
+        reconnectAttempts = 0;
+        lastHeartbeatAckAt = Date.now();
+        setStatus('connected');
         socket.send(JSON.stringify({ type: 'heartbeat' }));
-      }, 30000);
-      if (peerConnections.size) restartAllPeers();
+        if (heartbeatTimer) window.clearInterval(heartbeatTimer);
+        heartbeatTimer = window.setInterval(() => {
+          if (socket.readyState !== WebSocket.OPEN) return;
+          if (Date.now() - lastHeartbeatAckAt > 75000) {
+            socket.close(4000, 'Heartbeat timeout');
+            return;
+          }
+          socket.send(JSON.stringify({ type: 'heartbeat' }));
+        }, 30000);
+        if (peerConnections.size) restartAllPeers();
       };
       const scheduleReconnect = () => {
         if (disposed || reconnectTimer) return;
@@ -244,35 +380,19 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         const delay = Math.min(15000, 1000 * (2 ** reconnectAttempts++)) + Math.random() * 500;
         reconnectTimer = window.setTimeout(() => { reconnectTimer = null; connectSocket(); }, delay);
       };
-      socket.onclose = () => { if (!disposed) scheduleReconnect(); };
+      socket.onclose = event => {
+        if (disposed) return;
+        // 4403: no longer a member (removed, or the meeting ended while offline). 4410: removed by the host.
+        if (event.code === 4410) { finishWith(() => callbacksRef.current.onRemoved?.()); return; }
+        if (event.code === 4403) { finishWith(() => callbacksRef.current.onEnded?.()); return; }
+        scheduleReconnect();
+      };
       socket.onerror = () => { if (!disposed) socket.close(); };
       socket.onmessage = event => {
-      let message;
-      try { message = JSON.parse(event.data); } catch { return; }
-      if (message.type === 'ready') {
-        if (!disposed) {
-          setStatus('connected');
-          setParticipants([{ userId: message.userId, username: user?.username || 'You', isHost: message.userId === room.host?.id, isLocal: true }, ...(message.participants || []).map(person => ({ ...person, isLocal: false }))]);
-        }
-        for (const person of message.participants || []) createPeer(person.userId);
-      } else if (message.type === 'heartbeat_ack') {
-        lastHeartbeatAckAt = Date.now();
-        return;
-      } else if (message.type === 'peer_joined') {
-        if (message.userId === user?.id) return;
-        setParticipants(current => current.some(person => person.userId === message.userId)
-          ? current
-          : [...current, { userId: message.userId, username: message.username || 'Participant', isHost: false, isLocal: false }]);
-        createPeer(message.userId);
-      } else if (message.type === 'peer_disconnected') {
-        removePeer(message.userId);
-      } else if (['offer', 'answer', 'ice_candidate'].includes(message.type)) {
-        handleSignal(message);
-      } else if (message.type === 'chat_message') {
-        setMessages(current => [...current, message].slice(-100));
-      } else if (message.type === 'error') {
-        onToast(message.detail);
-      }
+        if (disposed) return;
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        handleMessage(message);
       };
     };
 
@@ -319,31 +439,44 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       if (credentialRefreshTimer) window.clearTimeout(credentialRefreshTimer);
       window.removeEventListener('online', handleOnline);
       if (socket) {
-      socket.onopen = null;
-      socket.onclose = null;
-      socket.onerror = null;
-      socket.onmessage = null;
-      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) socket.close();
-      if (socketRef.current === socket) socketRef.current = null;
+        socket.onopen = null;
+        socket.onclose = null;
+        socket.onerror = null;
+        socket.onmessage = null;
+        if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) socket.close();
+        if (socketRef.current === socket) socketRef.current = null;
       }
-      for (const peer of peerConnections.values()) peer.connection.close();
-      for (const peer of peerConnections.values()) if (peer.disconnectTimer) window.clearTimeout(peer.disconnectTimer);
+      for (const peer of peerConnections.values()) {
+        if (peer.disconnectTimer) window.clearTimeout(peer.disconnectTimer);
+        peer.connection.close();
+      }
       peerConnections.clear();
       setRemoteStreams([]);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, room?.code, user?.id]);
 
   const sendChat = text => {
     const trimmed = text.trim();
     if (!trimmed || trimmed.length > 1000) return false;
-    const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
+    if (!send({ type: 'chat', text: trimmed })) {
       onToast('Chat is unavailable while the room connection is offline.');
       return false;
     }
-    socket.send(JSON.stringify({ type: 'chat', text: trimmed }));
     return true;
   };
 
-  return { participants, remoteStreams, messages, status, relayAvailable, sendChat };
+  const sendReaction = emoji => {
+    if (!send({ type: 'reaction', emoji })) onToast('Reactions are unavailable while the room connection is offline.');
+  };
+
+  const hostAction = (action, extra = {}) => {
+    if (!send({ type: 'host_action', action, ...extra })) onToast('Host controls are unavailable while the room connection is offline.');
+  };
+
+  return {
+    participants, remoteStreams, peerStates, messages, reactions, status, relayAvailable, hostId, roomState,
+    isHost: hostId != null && hostId === user?.id,
+    sendChat, sendReaction, hostAction,
+  };
 }

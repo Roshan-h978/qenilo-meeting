@@ -39,9 +39,16 @@ function rememberTokens(data) {
   return data;
 }
 
+/**
+ * Last successful GET response per path. Pages show it straight away when revisited and refresh it in
+ * the background, so moving between pages no longer waits for the network. Cleared on sign-out.
+ */
+export const responseCache = new Map();
+
 export function forgetTokens() {
   accessToken = null;
   accessExpiresAt = 0;
+  responseCache.clear();
 }
 
 async function readJson(response) {

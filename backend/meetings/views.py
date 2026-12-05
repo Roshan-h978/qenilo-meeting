@@ -16,7 +16,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from meetings.models import MeetingRoom, RoomMembership
-from meetings.serializers import RoomCreateSerializer, room_data
+from meetings.serializers import RoomCreateSerializer, room_data, room_preview
 
 
 @never_cache
@@ -76,7 +76,7 @@ def ice_server_config(request):
 
 
 def require_membership(room, user):
-    membership = RoomMembership.objects.filter(room=room, user=user, left_at__isnull=True).first()
+    membership = RoomMembership.objects.filter(room=room, user=user, left_at__isnull=True, removed_at__isnull=True).first()
     if membership is None:
         raise PermissionDenied("Join this room before viewing or updating it.")
     return membership
@@ -100,22 +100,32 @@ def room_detail(request, code):
     return Response(room_data(room))
 
 
+@api_view(["GET"])
+def room_preview_view(request, code):
+    """Lets an invite link show the meeting title and host before the person joins."""
+    room = get_object_or_404(MeetingRoom.objects.select_related("host"), code=code.upper())
+    return Response(room_preview(room))
+
+
 @api_view(["POST"])
 def join_room(request, code):
     room = get_object_or_404(MeetingRoom, code=code.upper())
     if not room.is_active:
-        return Response({"detail": "This meeting is no longer active."}, status=status.HTTP_410_GONE)
+        return Response({"detail": "This meeting has ended."}, status=status.HTTP_410_GONE)
     now = timezone.now()
-    membership, _ = RoomMembership.objects.get_or_create(
-        room=room,
-        user=request.user,
-        defaults={"joined_at": now, "last_seen": now},
-    )
-    if membership.left_at is not None:
-        membership.joined_at = now
-        membership.left_at = None
-    membership.last_seen = now
-    membership.save(update_fields=("joined_at", "left_at", "last_seen"))
+    membership = RoomMembership.objects.filter(room=room, user=request.user).first()
+    if membership is not None and membership.removed_at is not None:
+        return Response({"detail": "The host removed you from this meeting."}, status=status.HTTP_403_FORBIDDEN)
+    if membership is None:
+        if room.is_locked and room.host_id != request.user.pk:
+            return Response({"detail": "The host has locked this meeting. Ask them to unlock it."}, status=status.HTTP_403_FORBIDDEN)
+        membership = RoomMembership.objects.create(room=room, user=request.user, joined_at=now, last_seen=now)
+    else:
+        if membership.left_at is not None:
+            membership.joined_at = now
+            membership.left_at = None
+        membership.last_seen = now
+        membership.save(update_fields=("joined_at", "left_at", "last_seen"))
     return Response(room_data(room), status=status.HTTP_200_OK)
 
 
