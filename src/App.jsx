@@ -14,6 +14,7 @@ import { api } from './lib/api.js';
 import LandingPage from './learning/LandingPage.jsx';
 import { Loading } from './learning/ui.jsx';
 import MiniCall from './components/MiniCall.jsx';
+import LeftPage from './pages/LeftPage.jsx';
 
 // Meeting pages load on demand; the join screen preloads the call screen while you check your camera.
 const loadMeetingPage = () => import('./pages/MeetingPage.jsx');
@@ -63,6 +64,7 @@ function App() {
   const [panel, setPanel] = useState(null);
   // Once the host copies the invite link, the invite pop-ups have done their job and close.
   const [linkCopied, setLinkCopied] = useState(false);
+  const [leftMeetingTitle, setLeftMeetingTitle] = useState('');
   const [handRaised, setHandRaised] = useState(false);
   const [readyDialogOpen, setReadyDialogOpen] = useState(false);
   const [toast, setToast] = useToast();
@@ -89,13 +91,15 @@ function App() {
   // A call stays connected while its room is open, even when you move to another page.
   const callOngoing = Boolean(instantRoom);
   const meeting = useMeetingSession({ settings, active: page === 'meeting' || callOngoing, onToast: setToast });
-  const endLocalMeeting = message => {
+  const endLocalMeeting = (message, { rejoinCode } = {}) => {
     meeting.finish();
     setPanel(null);
     setHandRaised(false);
     setReadyDialogOpen(false);
     setInstantRoom(null);
-    navigate('meetings');
+    // Leaving a shared meeting shows a "You left" screen with Rejoin, in case it was a mistake.
+    if (rejoinCode) navigate('left', { code: rejoinCode });
+    else navigate('meetings');
     if (message) setToast(message);
   };
   const realtime = useRealtimeRoom({
@@ -265,8 +269,10 @@ function App() {
   };
 
   const finishMeeting = () => {
-    if (instantRoom) rooms.leaveRoom(instantRoom.code);
-    endLocalMeeting('You left the meeting. Notes saved to Recent.');
+    if (!instantRoom) { endLocalMeeting('You left the meeting. Notes saved to Recent.'); return; }
+    rooms.leaveRoom(instantRoom.code);
+    setLeftMeetingTitle(meeting.title || instantRoom.title || '');
+    endLocalMeeting('', { rejoinCode: instantRoom.code });
   };
 
   const endMeetingForAll = () => {
@@ -357,6 +363,12 @@ function App() {
     if (auth.loading && (learningPages.has(page) || page === 'home' || page === 'join' || page === 'meeting')) {
       return <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading label="Opening QENILO…"/></div></main></div>;
     }
+
+    if (page === 'left') return <LeftPage
+      title={leftMeetingTitle}
+      onRejoin={() => navigate('join', { code: route.params.code.toUpperCase() })}
+      onHome={() => navigate('meetings')}
+    />;
 
     if (page === 'join') return <Suspense fallback={meetingFallback}><JoinPage
       key={route.params.code}
