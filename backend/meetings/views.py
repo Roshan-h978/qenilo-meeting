@@ -11,11 +11,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from rest_framework import status
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from meetings.models import MeetingRoom, RoomMembership
+from meetings.throttles import RoomCreateThrottle, RoomLookupThrottle
 from meetings.serializers import RoomCreateSerializer, room_data, room_preview
 
 
@@ -84,6 +85,7 @@ def require_membership(room, user):
 
 @transaction.atomic
 @api_view(["POST"])
+@throttle_classes([RoomCreateThrottle])
 def create_room(request):
     serializer = RoomCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -101,6 +103,7 @@ def room_detail(request, code):
 
 
 @api_view(["GET"])
+@throttle_classes([RoomLookupThrottle])
 def room_preview_view(request, code):
     """Lets an invite link show the meeting title and host before the person joins."""
     room = get_object_or_404(MeetingRoom.objects.select_related("host"), code=code.upper())
@@ -108,6 +111,7 @@ def room_preview_view(request, code):
 
 
 @api_view(["POST"])
+@throttle_classes([RoomLookupThrottle])
 def join_room(request, code):
     room = get_object_or_404(MeetingRoom, code=code.upper())
     if not room.is_active:

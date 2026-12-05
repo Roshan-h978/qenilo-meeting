@@ -293,3 +293,12 @@
 /* Toasts sit above the call controls instead of covering them. */
 .mt-shell .toast { bottom: 96px; }
 @media (max-width: 700px) { .mt-shell .toast { bottom: 128px; } }
+
+/* Notes panel: readable dark text on the white side panel. */
+.mt-panel .outcomes-content, .mt-panel .outcome-section-heading, .mt-panel .outcome-notes-label, .mt-panel .action-text { color: #1f2937; }
+.mt-panel .outcomes-kicker, .mt-panel .outcome-empty, .mt-panel .outcomes-intro p, .mt-panel .outcomes-local-note, .mt-panel .outcome-section-heading span { color: #5f6b7d; }
+.mt-panel .outcome-notes-label textarea, .mt-panel .outcome-add-form input, .mt-panel .outcome-action-form input { color: #1f2937; }
+.mt-panel .outcome-notes-label textarea::placeholder, .mt-panel .outcome-add-form input::placeholder, .mt-panel .outcome-action-form input::placeholder { color: #8a94a6; }
+.mt-panel .copy-outcomes-button { border: 1px solid #dadce0; background: #fff; color: #1a73e8; }
+.mt-panel .copy-outcomes-button:hover { background: #f3f7fe; }
+.mt-panel .outcome-add-form button, .mt-panel .outcome-action-form button { background: #1a73e8; color: #fff; border-color: #1a73e8; }

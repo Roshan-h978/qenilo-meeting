@@ -1,6 +1,7 @@
 import math
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.core import signing
 from rest_framework import serializers
 
@@ -130,6 +131,20 @@ class CourseInputSerializer(serializers.ModelSerializer):
         fields = ("title", "description", "is_published")
 
 
+def uploaded_video_bytes(user, exclude_lesson=None):
+    """Total size of the videos this teacher has uploaded, skipping a lesson whose video is being replaced."""
+    lessons = Lesson.objects.filter(course__instructor=user).exclude(video_file="")
+    if exclude_lesson is not None:
+        lessons = lessons.exclude(pk=exclude_lesson.pk)
+    total = 0
+    for lesson in lessons.only("video_file"):
+        try:
+            total += lesson.video_file.size
+        except (OSError, ValueError):
+            continue  # A missing file takes no space.
+    return total
+
+
 class LessonInputSerializer(serializers.ModelSerializer):
     title = serializers.CharField(max_length=120, trim_whitespace=True)
     remove_video = serializers.BooleanField(required=False, default=False, write_only=True)
@@ -145,6 +160,12 @@ class LessonInputSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Videos must be 500 MB or smaller.")
         if not looks_like_video(value):
             raise serializers.ValidationError("This file is not a valid MP4, WebM, OGG or MOV video.")
+        user = self.context.get("user")
+        if user is not None and not user.is_superuser:
+            used = uploaded_video_bytes(user, exclude_lesson=self.instance)
+            if used + value.size > settings.LEARNING_VIDEO_QUOTA_BYTES:
+                limit_mb = settings.LEARNING_VIDEO_QUOTA_BYTES // (1024 * 1024)
+                raise serializers.ValidationError(f"You have used your {limit_mb} MB of video storage. Remove an old video or link an https video instead.")
         return value
 
     def validate_video_url(self, value):

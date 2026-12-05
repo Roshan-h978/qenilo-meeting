@@ -227,7 +227,9 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
             await self.broadcast({"type": "host_command", "action": "lower_hand", "everyone": True})
         elif action == "end_meeting":
             await self.end_meeting()
-            await self.broadcast({"type": "meeting_ended"})
+            # Tell everyone, then close every connection to the room on the server side, so nobody can keep
+            # sending chat or signals into a meeting that has ended.
+            await self.channel_layer.group_send(self.room_group_name, {"type": "room.closed"})
 
     async def host_command(self, event):
         if event["room_id"] != self.room_id.hex or event["target_user_id"] != self.user_id:
@@ -235,6 +237,10 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json({"type": "host_command", "action": event["action"]})
         if event["action"] == "remove":
             await self.close(code=4410)
+
+    async def room_closed(self, event):
+        await self.send_json({"type": "meeting_ended"})
+        await self.close(code=4403)
 
     async def room_event(self, event):
         message = event["event"]

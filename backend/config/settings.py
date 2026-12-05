@@ -163,6 +163,8 @@ REST_FRAMEWORK = {
         "learning_content": os.getenv("LEARNING_CONTENT_RATE", "120/min"),
         "learning_upload": os.getenv("LEARNING_UPLOAD_RATE", "30/hour"),
         "learning_data": os.getenv("LEARNING_DATA_RATE", "10/hour"),
+        "rooms_create": os.getenv("ROOMS_CREATE_RATE", "30/hour"),
+        "rooms_lookup": os.getenv("ROOMS_LOOKUP_RATE", "60/min"),
     },
 }
 
@@ -237,3 +239,7 @@ LOGGING = {
     # Never log request bodies or headers: they can contain passwords and tokens.
     "loggers": {"django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
 }
+
+# Total size of uploaded lesson videos per teacher. Anyone can teach, so this keeps one account from
+# filling the server's disk. Administrators are not limited.
+LEARNING_VIDEO_QUOTA_BYTES = int(os.getenv("LEARNING_VIDEO_QUOTA_MB", "2048")) * 1024 * 1024

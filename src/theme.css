@@ -277,11 +277,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* ---------- Video call room: keeps a dark stage, with blue and green accents ---------- */
 .meeting-shell { background: #0b1226; color: #eef2ff; }
 .meeting-shell .brand, .meeting-shell .brand-mark { color: #fff; }
-.meeting-shell .leave-button, .meeting-shell .local-controls .leave-button { background: var(--q-red); color: #fff; }
-.meeting-shell .leave-button:hover, .meeting-shell .local-controls .leave-button:hover { background: #b91c1c; }
-.meeting-shell .local-controls .control.control-active, .meeting-shell .local-controls .control.control-selected { border-color: rgba(96, 165, 250, .6); background: rgba(37, 99, 235, .35); }
-.meeting-shell .status-connected .local-status-dot { background: #4ade80; box-shadow: 0 0 12px rgba(74, 222, 128, .5); }
-.meeting-shell .room-chat-form button, .meeting-shell .outcome-add-form button, .meeting-shell .outcome-action-form button { background: var(--q-blue); color: #fff; }
+.meeting-shell .outcome-add-form button, .meeting-shell .outcome-action-form button { background: var(--q-blue); color: #fff; }
 .meeting-shell .eyebrow { color: #93b4ff; }
 
 /* ---------- Typography weight ---------- */

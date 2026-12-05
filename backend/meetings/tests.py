@@ -314,6 +314,9 @@ class RoomSignalingTests(TransactionTestCase):
                 await host.send_json_to({"type": "host_action", "action": "end_meeting"})
                 self.assertEqual(await guest.receive_json_from(), {"type": "meeting_ended"})
                 self.assertEqual(await host.receive_json_from(), {"type": "meeting_ended"})
+                # The server closes every connection, so nobody can keep chatting in an ended meeting.
+                self.assertEqual((await guest.receive_output())["type"], "websocket.close")
+                self.assertEqual((await host.receive_output())["type"], "websocket.close")
             finally:
                 await host.disconnect()
                 await guest.disconnect()

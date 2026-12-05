@@ -153,7 +153,7 @@ def enrollment(request, course_id):
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def create_lesson(request, course_id):
     course = get_managed_course(request.user, course_id)
-    serializer = LessonInputSerializer(data=request.data)
+    serializer = LessonInputSerializer(data=request.data, context={"user": request.user})
     serializer.is_valid(raise_exception=True)
     serializer.validated_data.pop("remove_video", None)
     if "position" not in request.data:
@@ -184,7 +184,7 @@ def lesson_detail(request, lesson_id):
         lesson.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    serializer = LessonInputSerializer(lesson, data=request.data, partial=True)
+    serializer = LessonInputSerializer(lesson, data=request.data, partial=True, context={"user": request.user})
     serializer.is_valid(raise_exception=True)
     remove_video = serializer.validated_data.pop("remove_video", False)
     old_file = lesson.video_file.name if lesson.video_file else None

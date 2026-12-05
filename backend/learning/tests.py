@@ -409,3 +409,12 @@ class ProgressTests(LearningFixture):
         self.assertEqual(teaching["weakestLessons"][0]["title"], "Normalisation")
         self.assertEqual(self.outsider_api.get("/api/learning/me/progress/").json()["learning"]["sessionCount"], 0)
 
+    def test_video_uploads_are_limited_per_teacher(self):
+        from django.test import override_settings
+        from learning.serializers import LessonInputSerializer
+        upload = SimpleUploadedFile("clip.mp4", bytes([0, 0, 0, 24]) + b"ftypmp42" + b"0" * 2048, content_type="video/mp4")
+        with override_settings(LEARNING_VIDEO_QUOTA_BYTES=1024):
+            serializer = LessonInputSerializer(data={"title": "Big", "video_file": upload}, context={"user": self.student})
+            self.assertFalse(serializer.is_valid())
+            self.assertIn("video storage", str(serializer.errors["video_file"]))
+
