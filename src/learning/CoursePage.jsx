@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { api } from '../lib/api.js';
+import { StudentAssignments } from './teaching.jsx';
 import { EmptyState, ErrorNotice, LearningShell, Loading, Meta, PageTitle, useApiData } from './ui.jsx';
 
 export default function CoursePage({ courseId, navigation, navigate, toast, onToast }) {
@@ -45,6 +46,7 @@ export default function CoursePage({ courseId, navigation, navigate, toast, onTo
             <span className="lesson-list-body"><strong>{lesson.title}</strong><small><Meta items={[lesson.hasVideo ? 'Video lesson' : 'Reading', lesson.questionCount && `${lesson.questionCount} checkpoint question${lesson.questionCount === 1 ? '' : 's'}`]}/></small></span>
             <button className="learn-button is-primary" type="button" onClick={() => navigate('study', { lessonId: lesson.id })}><Icon name="play" size={15}/>{course.canManage ? 'Preview' : 'Study'}</button>
           </li>)}</ol>}
+      {course.enrolled && !course.canManage && <StudentAssignments courseId={courseId} onToast={onToast}/>}
     </>}
   </LearningShell>;
 }

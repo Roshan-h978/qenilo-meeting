@@ -45,7 +45,11 @@ import {
   Trash2,
   Upload,
   UserMinus,
+  UserRound,
   UsersRound,
+  Bell,
+  ClipboardList,
+  MessageCircleQuestion,
   Video,
   VideoOff,
   X,
@@ -100,6 +104,10 @@ const icons = {
   trash: Trash2,
   upload: Upload,
   users: UsersRound,
+  user: UserRound,
+  bell: Bell,
+  assignment: ClipboardList,
+  ask: MessageCircleQuestion,
   video: Video,
 };
 

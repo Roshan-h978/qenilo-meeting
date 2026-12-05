@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import { AskTeacherPanel } from './teaching.jsx';
 import { decideIntervention, KIND, shouldAskSelfReport } from '../engagement/policy.js';
 import { EngagementTracker } from '../engagement/tracker.js';
 import { api } from '../lib/api.js';
@@ -493,6 +494,7 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
         <FocusPanel live={live} detector={detector} cameraOn={cameraOn} canUseCamera={consentGiven} preview={preview} onToggleCamera={() => setCameraOn(value => !value)}/>
         {selfReportOpen && <SelfReportCard onSubmit={submitSelfReport} onSkip={() => setSelfReportOpen(false)}/>}
         <ErrorNotice message={syncError}/>
+        <AskTeacherPanel lessonId={lessonId} getVideoSeconds={() => videoRef.current?.currentTime ?? null} onToast={onToast}/>
       </div>
     </div>}
     {confirmFinish && <Modal title="Finish this lesson?" onClose={() => setConfirmFinish(false)}>
