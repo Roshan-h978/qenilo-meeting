@@ -1,4 +1,5 @@
 import re
+import secrets
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
@@ -24,7 +25,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounts.models import ExternalIdentity, user_role
+from accounts.models import ExternalIdentity, Profile, user_role
 from accounts.serializers import RegistrationSerializer
 from accounts.tokens import (
     REFRESH_COOKIE,
@@ -58,6 +59,15 @@ class GoogleRateThrottle(AuthRateThrottle):
 
 class RefreshRateThrottle(AuthRateThrottle):
     scope = "auth_refresh"
+
+
+class GuestRateThrottle(AuthRateThrottle):
+    scope = "auth_guest"
+
+
+class GuestSerializer(serializers.Serializer):
+    name = serializers.CharField(min_length=1, max_length=40, trim_whitespace=True)
+    code = serializers.RegexField(r"^[A-Za-z0-9]{12}$")
 
 
 class GoogleCredentialSerializer(serializers.Serializer):
@@ -224,3 +234,41 @@ def sign_out(request):
     response = Response(status=status.HTTP_204_NO_CONTENT)
     clear_refresh_cookie(response)
     return response
+
+
+def guest_username(name):
+    base = re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip("-.")[:24] or "Guest"
+    if not User.objects.filter(username__iexact=base).exists():
+        return base
+    for _ in range(10):
+        candidate = f"{base}-{secrets.token_hex(2)}"
+        if not User.objects.filter(username__iexact=candidate).exists():
+            return candidate
+    return f"guest-{secrets.token_hex(6)}"
+
+
+@api_view(["POST"])
+@public_endpoint
+@throttle_classes([GuestRateThrottle])
+def guest_join(request):
+    """Lets someone with a meeting link join with just their name, without making an account first.
+    A guest account is created only for an open meeting that exists, and it has no password."""
+    from meetings.models import MeetingRoom
+
+    require_client_header(request)
+    serializer = GuestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    room = MeetingRoom.objects.filter(code=serializer.validated_data["code"].upper()).first()
+    if room is None:
+        return Response({"detail": "Check your meeting link. This meeting doesn’t exist."}, status=status.HTTP_404_NOT_FOUND)
+    if not room.is_active:
+        return Response({"detail": "This meeting has ended."}, status=status.HTTP_410_GONE)
+    if room.is_locked:
+        return Response({"detail": "The host has locked this meeting."}, status=status.HTTP_403_FORBIDDEN)
+    name = serializer.validated_data["name"]
+    with transaction.atomic():
+        user = User(username=guest_username(name), first_name=name[:40])
+        user.set_unusable_password()
+        user.save()
+        Profile.objects.update_or_create(user=user, defaults={"role": Profile.Role.GUEST})
+    return issue_tokens(Response({"user": user_data(user)}, status=status.HTTP_201_CREATED), user)

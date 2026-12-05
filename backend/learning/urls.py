@@ -1,6 +1,6 @@
 from django.urls import path
 
-from learning import views
+from learning import teaching_views, views
 
 urlpatterns = [
     path("courses/", views.courses, name="learning-courses"),
@@ -26,4 +26,12 @@ urlpatterns = [
     path("interventions/<int:intervention_id>/answer/", views.answer_intervention, name="learning-intervention-answer"),
     path("me/progress/", views.my_progress, name="learning-my-progress"),
     path("me/data/", views.my_data, name="learning-my-data"),
+    path("inbox/", teaching_views.inbox, name="learning-inbox"),
+    path("inbox/read/", teaching_views.inbox_read, name="learning-inbox-read"),
+    path("courses/<int:course_id>/assignments/", teaching_views.course_assignments, name="learning-assignments"),
+    path("assignments/<int:assignment_id>/", teaching_views.assignment_detail, name="learning-assignment-detail"),
+    path("assignments/<int:assignment_id>/submission/", teaching_views.submit_assignment, name="learning-assignment-submit"),
+    path("submissions/<int:submission_id>/review/", teaching_views.review_submission, name="learning-submission-review"),
+    path("lessons/<int:lesson_id>/ask/", teaching_views.lesson_questions, name="learning-lesson-ask"),
+    path("asks/<int:question_id>/reply/", teaching_views.reply_question, name="learning-ask-reply"),
 ]

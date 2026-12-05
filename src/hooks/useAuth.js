@@ -57,6 +57,8 @@ export default function useAuth() {
   const signIn = values => submitCredentials('/api/auth/login/', values);
   const register = values => submitCredentials('/api/auth/register/', values);
   const googleSignIn = credential => submitCredentials('/api/auth/google/', { credential });
+  // Someone with a meeting link joins with just a name; the server makes a password-less guest account.
+  const joinAsGuest = (name, code) => submitCredentials('/api/auth/guest/', { name, code });
 
   const signOut = async () => {
     setBusy(true);
@@ -73,5 +75,5 @@ export default function useAuth() {
     }
   };
 
-  return { user, loading, busy, error, connectionError, clearError: () => setError(''), signIn, register, googleSignIn, signOut, refreshSession };
+  return { user, loading, busy, error, connectionError, clearError: () => setError(''), signIn, register, googleSignIn, joinAsGuest, signOut, refreshSession };
 }

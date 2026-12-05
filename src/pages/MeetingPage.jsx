@@ -60,7 +60,7 @@ export default function MeetingPage({
   title, roomCode, meetingLink, startedAt, displayName, onGoHome,
   micOn, cameraOn, localStream, screenStream, shareActive,
   onToggleMic, onToggleCamera, onShareScreen, handRaised, onToggleHand,
-  realtime, panel, onPanel, onCopyLink, onShareLink,
+  realtime, panel, onPanel, onCopyLink, onShareLink, linkCopied,
   outcomes, onChangeOutcomeNotes, onAddDecision, onRemoveDecision, onAddAction, onToggleAction, onRemoveAction, onCopyOutcomes,
   onLeave, onEndForAll, readyDialogOpen, onCloseReadyDialog, toast,
 }) {
@@ -161,7 +161,7 @@ export default function MeetingPage({
       <section className={`mt-stage ${presenting ? 'is-presenting' : ''}`} aria-label="Meeting video">
         {presenting && <div className="mt-screens">{tiles.screens.map(({ key, ...tile }) => <VideoTile key={key} {...tile}/>)}</div>}
         <div className={`mt-grid count-${Math.min(peopleCount, 9)}`}>{tiles.people.map(renderPersonTile)}</div>
-        {!remotePeople.length && roomCode && !presenting && <div className="mt-alone">
+        {!remotePeople.length && roomCode && !presenting && !linkCopied && <div className="mt-alone">
           <strong>You're the only one here</strong>
           <span>Share this link with people you want in the meeting</span>
           <button type="button" onClick={onCopyLink}><Icon name="copy" size={15}/>Copy joining link</button>

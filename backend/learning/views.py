@@ -21,7 +21,9 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from learning import analytics, live
+import logging
+
+from learning import alerts, analytics, live
 from learning.models import (
     CheckpointQuestion,
     Course,
@@ -68,6 +70,7 @@ from learning.throttles import (
 )
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 # One sample per second; six hours is far longer than any lesson.
 MAX_SAMPLES_PER_SESSION = 6 * 60 * 60
@@ -365,6 +368,10 @@ def session_end(request, session_id):
             outcome=Intervention.Outcome.DISMISSED, resolved_at=session.ended_at
         )
         live.broadcast(session.lesson.course_id, {"type": "session_ended", "sessionId": str(session.pk)})
+        try:
+            alerts.check_finished_session(session)
+        except Exception:  # An alert must never stop a student from finishing a lesson.
+            logger.exception("Could not check session %s for teacher alerts", session.pk)
     return Response({"summary": analytics.session_summary(session)})
 
 
@@ -479,7 +486,9 @@ def my_data(request):
             "interventions": [intervention_data(item) for item in session.interventions.all()],
             "selfReports": list(session.self_reports.values("video_seconds", "focus_rating", "created_at")),
         })
-    response = Response({"exportedAt": timezone.now().isoformat(), "user": request.user.username, "sessions": export})
+    questions = list(request.user.help_requests.values("lesson_id", "message", "video_seconds", "created_at", "reply", "replied_at"))
+    submissions = list(request.user.submissions.values("assignment_id", "assignment__title", "text", "link", "submitted_at", "updated_at", "feedback", "grade"))
+    response = Response({"exportedAt": timezone.now().isoformat(), "user": request.user.username, "sessions": export, "questions": questions, "submissions": submissions})
     response["Content-Disposition"] = 'attachment; filename="qenilo-engagement-data.json"'
     return response
 

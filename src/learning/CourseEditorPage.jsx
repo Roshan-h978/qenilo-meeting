@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { api, upload } from '../lib/api.js';
+import { TeacherAssignments } from './teaching.jsx';
 import { clock, duration, EmptyState, ErrorNotice, LearningShell, Loading, Meta, Modal, PageTitle, percent, useApiData } from './ui.jsx';
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
@@ -296,6 +297,7 @@ export default function CourseEditorPage({ courseId, navigation, navigate, toast
         {course.lessons.length === 0 && !adding ? <EmptyState icon="video" title="No lessons yet">Add a lesson with a video, notes and a few checkpoint questions.</EmptyState>
           : <ol className="editor-lessons">{course.lessons.map((lesson, index) => <LessonRow key={lesson.id} summary={lesson} index={index} analytics={lessonStats[lesson.id]} navigate={navigate} onChanged={refresh} onToast={onToast}/>)}</ol>}
       </section>
+      <TeacherAssignments course={course} onToast={onToast}/>
     </>}
   </LearningShell>;
 }

@@ -10,6 +10,7 @@ import useRealtimeRoom from './hooks/useRealtimeRoom.js';
 import SignInPage from './pages/SignInPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import useHashRoute from './hooks/useHashRoute.js';
+import { api } from './lib/api.js';
 import LandingPage from './learning/LandingPage.jsx';
 import { Loading } from './learning/ui.jsx';
 
@@ -26,6 +27,7 @@ const CourseEditorPage = lazy(() => import('./learning/CourseEditorPage.jsx'));
 const CoursePage = lazy(() => import('./learning/CoursePage.jsx'));
 const LearnPage = lazy(() => import('./learning/LearnPage.jsx'));
 const ProgressPage = lazy(() => import('./learning/ProgressPage.jsx'));
+const InboxPage = lazy(() => import('./learning/InboxPage.jsx'));
 const LessonAnalyticsPage = lazy(() => import('./learning/LessonAnalyticsPage.jsx'));
 const LiveClassPage = lazy(() => import('./learning/LiveClassPage.jsx'));
 const StudyPage = lazy(() => import('./learning/StudyPage.jsx'));
@@ -43,7 +45,8 @@ export function parseMeetingCode(value) {
   return /^[A-Z0-9]{12}$/.test(code) ? code : '';
 }
 
-const meetingLinkFor = code => `${window.location.origin}${window.location.pathname}#/join/${code}`;
+// A plain address (no #) survives WhatsApp, Messenger and other apps, and gets a proper link preview.
+const meetingLinkFor = code => `${window.location.origin}/join/${code.toLowerCase()}`;
 
 function App() {
   const [route, navigate] = useHashRoute();
@@ -57,11 +60,28 @@ function App() {
   const [joinCodeDraft, setJoinCodeDraft] = useState('');
   const [instantRoom, setInstantRoom] = useState(null);
   const [panel, setPanel] = useState(null);
+  // Once the host copies the invite link, the invite pop-ups have done their job and close.
+  const [linkCopied, setLinkCopied] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
   const [readyDialogOpen, setReadyDialogOpen] = useState(false);
   const [toast, setToast] = useToast();
   const [settings, setSettings] = useSettings();
   const auth = useAuth();
+  // Unread teacher alerts, shown on the profile button. Checked on page changes and every minute.
+  const [inboxCount, setInboxCount] = useState(0);
+  const signedInUser = auth.user?.id ?? auth.user?.username;
+  useEffect(() => {
+    if (!signedInUser) { setInboxCount(0); return undefined; }
+    let cancelled = false;
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      api('/api/learning/inbox/?count=1').then(result => { if (!cancelled) setInboxCount(result.unreadCount); }).catch(() => {});
+    };
+    check();
+    const timer = window.setInterval(check, 60000);
+    document.addEventListener('visibilitychange', check);
+    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, [signedInUser, route.name]);
   const rooms = useRooms(setToast);
   const calendar = useCalendar(setToast);
   const meeting = useMeetingSession({ settings, active: page === 'meeting', onToast: setToast });
@@ -251,12 +271,16 @@ function App() {
   };
 
   const meetingLink = instantRoom?.code ? meetingLinkFor(instantRoom.code) : '';
+  useEffect(() => { setLinkCopied(false); }, [instantRoom?.code]);
 
   const copyMeetingLink = async () => {
     if (!meetingLink) return;
     try {
       await navigator.clipboard.writeText(meetingLink);
       setToast('Meeting link copied — anyone with it can ask to join');
+      setLinkCopied(true);
+      setReadyDialogOpen(false);
+      setPanel(current => (current === 'info' ? null : current));
     } catch {
       setToast(`Copy this link: ${meetingLink}`);
     }
@@ -276,13 +300,13 @@ function App() {
   // Everyone who is signed in can teach their own courses; the role only picks the default start page.
   const teaches = Boolean(auth.user);
   const prefersTeaching = role === 'instructor' || role === 'admin';
-  const learningPages = new Set(['learn', 'progress', 'course', 'study', 'summary', 'teach', 'course-editor', 'live-class', 'lesson-analytics']);
+  const learningPages = new Set(['learn', 'progress', 'inbox', 'course', 'study', 'summary', 'teach', 'course-editor', 'live-class', 'lesson-analytics']);
   const teachingPages = new Set(['teach', 'course-editor', 'live-class', 'lesson-analytics']);
 
   // Learning pages need an account; teaching pages need an instructor account.
   useEffect(() => {
     if (auth.loading) return;
-    if ((learningPages.has(page) || page === 'join') && !auth.user) {
+    if (learningPages.has(page) && !auth.user) {
       setReturnTo(route);
       auth.clearError();
       navigate('sign-in', {}, { replace: true });
@@ -293,7 +317,7 @@ function App() {
     } else if (page === 'meeting' && (!meeting.title || (route.params.code && instantRoom?.code !== route.params.code.toUpperCase()))) {
       // A refreshed or shared meeting address goes through the join screen again.
       if (route.params.code && auth.user) navigate('join', { code: route.params.code.toUpperCase() }, { replace: true });
-      else if (route.params.code) { setReturnTo({ name: 'join', params: { code: route.params.code.toUpperCase() } }); navigate('sign-in', {}, { replace: true }); }
+      else if (route.params.code) navigate('join', { code: route.params.code.toUpperCase() }, { replace: true });
       else navigate('meetings', {}, { replace: true });
     } else if ((page === 'sign-in' || page === 'register') && auth.user && !auth.busy && !returnTo && !pendingInstantMeeting && !pendingJoinCode && !pendingMeetingTitle) {
       navigate(prefersTeaching ? 'teach' : 'learn', {}, { replace: true });
@@ -305,6 +329,8 @@ function App() {
     onHome: () => setPage('home'),
     onOpenLearn: () => setPage('learn'),
     onOpenProgress: () => setPage('progress'),
+    onOpenInbox: () => setPage('inbox'),
+    inboxCount,
     onOpenTeach: () => setPage('teach'),
     onOpenMeetings: () => setPage('meetings'),
     onOpenRecent: () => setPage('recent'),
@@ -323,19 +349,26 @@ function App() {
     return <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading label="Opening QENILO…"/></div></main></div>;
   }
 
-  if (page === 'join' && auth.user) return <Suspense fallback={meetingFallback}><JoinPage
+  if (page === 'join') return <Suspense fallback={meetingFallback}><JoinPage
     key={route.params.code}
     code={route.params.code.toUpperCase()}
-    username={settings.displayName?.trim() || auth.user.username}
+    username={auth.user ? settings.displayName?.trim() || auth.user.username : ''}
+    guestError={auth.error || auth.connectionError}
+    onSignIn={() => { setReturnTo(route); auth.clearError(); navigate('sign-in'); }}
     defaultMicOn={settings.microphoneOn}
     defaultCameraOn={settings.cameraOn}
     busy={rooms.busy}
-    onJoin={media => openJoinedRoom(route.params.code.toUpperCase(), media)}
+    onJoin={async ({ guestName, ...media }) => {
+      const code = route.params.code.toUpperCase();
+      if (!auth.user && !(await auth.joinAsGuest(guestName, code))) return;
+      await openJoinedRoom(code, media);
+    }}
     onBack={() => navigate('meetings')}
     toast={toast}
   /></Suspense>;
 
   if (page === 'learn') return <Suspense fallback={pageFallback}><LearnPage {...learningProps} username={auth.user?.username}/></Suspense>;
+  if (page === 'inbox') return <Suspense fallback={pageFallback}><InboxPage {...learningProps} onInboxChanged={setInboxCount}/></Suspense>;
   if (page === 'progress') return <Suspense fallback={pageFallback}><ProgressPage {...learningProps}/></Suspense>;
   if (page === 'course') return <Suspense fallback={pageFallback}><CoursePage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
   if (page === 'study') return <Suspense fallback={pageFallback}><StudyPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
@@ -432,6 +465,7 @@ function App() {
     panel={panel}
     onPanel={setPanel}
     onCopyLink={copyMeetingLink}
+    linkCopied={linkCopied}
     onShareLink={shareMeetingLink}
     outcomes={meeting.outcomes}
     onChangeOutcomeNotes={meeting.setNotes}

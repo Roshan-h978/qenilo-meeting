@@ -11,8 +11,9 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from rest_framework import status
-from rest_framework.decorators import api_view, throttle_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from meetings.models import MeetingRoom, RoomMembership
@@ -103,6 +104,7 @@ def room_detail(request, code):
 
 
 @api_view(["GET"])
+@permission_classes([AllowAny])
 @throttle_classes([RoomLookupThrottle])
 def room_preview_view(request, code):
     """Lets an invite link show the meeting title and host before the person joins."""

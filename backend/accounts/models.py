@@ -18,6 +18,7 @@ class Profile(models.Model):
         STUDENT = "student", "Student"
         INSTRUCTOR = "instructor", "Instructor"
         ADMIN = "admin", "Administrator"
+        GUEST = "guest", "Guest"
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile")
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STUDENT)

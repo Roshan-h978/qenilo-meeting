@@ -10,6 +10,10 @@ import './learning.css';
 import './theme.css';
 import './meeting.css';
 
+// Shared meeting links look like /join/abcd-efgh-ijkl; the app itself routes with #/join/CODE.
+const sharedJoin = window.location.pathname.match(/^\/join\/([A-Za-z0-9-]{12,14})\/?$/);
+if (sharedJoin) window.history.replaceState(null, '', `/#/join/${sharedJoin[1].replace(/-/g, '').toUpperCase()}`);
+
 // Wake the API (it may be asleep on the free hosting plan) while the page is still rendering.
 if (import.meta.env.PROD) fetch('/api/health/', { cache: 'no-store' }).catch(() => {});
 

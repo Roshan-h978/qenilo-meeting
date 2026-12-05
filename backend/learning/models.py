@@ -154,3 +154,78 @@ class SelfReport(models.Model):
 
     class Meta:
         ordering = ("created_at", "id")
+
+
+class Assignment(models.Model):
+    """Work a teacher sets for a course, optionally tied to one lesson and a due date."""
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="assignments")
+    lesson = models.ForeignKey(Lesson, on_delete=models.SET_NULL, null=True, blank=True, related_name="assignments")
+    title = models.CharField(max_length=120)
+    instructions = models.TextField(max_length=5000)
+    due_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("due_at", "-created_at")
+
+    def __str__(self):
+        return self.title
+
+
+class Submission(models.Model):
+    assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="submissions")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="submissions")
+    text = models.TextField(max_length=10000)
+    link = models.URLField(blank=True, max_length=500)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    feedback = models.TextField(blank=True, max_length=5000)
+    grade = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MaxValueValidator(100)])
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+        constraints = [models.UniqueConstraint(fields=("assignment", "student"), name="unique_submission")]
+
+
+class HelpRequest(models.Model):
+    """A student's question to the teacher about a lesson, optionally at a point in the video."""
+    lesson = models.ForeignKey(Lesson, on_delete=models.CASCADE, related_name="help_requests")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="help_requests")
+    message = models.TextField(max_length=2000)
+    video_seconds = models.FloatField(null=True, blank=True, validators=[MinValueValidator(0)])
+    created_at = models.DateTimeField(auto_now_add=True)
+    reply = models.TextField(blank=True, max_length=4000)
+    replied_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+
+class TeacherAlert(models.Model):
+    """Something a teacher should know about: a student who needs help, a weak part of a lesson,
+    new or late work, or a student's question. Shown in the teacher's inbox."""
+
+    class Kind(models.TextChoices):
+        NEEDS_HELP = "needs_help", "Student needs help"
+        LESSON_DROP = "lesson_drop", "Lesson loses attention"
+        SUBMISSION = "submission", "New submission"
+        QUESTION = "question", "Student question"
+
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="teacher_alerts")
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="alerts")
+    lesson = models.ForeignKey(Lesson, on_delete=models.CASCADE, null=True, blank=True, related_name="alerts")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    title = models.CharField(max_length=200)
+    detail = models.CharField(max_length=600, blank=True)
+    target = models.JSONField(default=dict, blank=True)
+    # Stops the same event from raising the same alert twice (for example one drop point per lesson).
+    dedupe_key = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = [models.UniqueConstraint(fields=("teacher", "dedupe_key"), name="unique_teacher_alert")]
+        indexes = [models.Index(fields=("teacher", "read_at"))]

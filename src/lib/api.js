@@ -160,6 +160,18 @@ export async function api(path, { method = 'GET', body, keepalive = false } = {}
   return data || {};
 }
 
+/** A GET that works signed in or out (for example a meeting preview opened from a shared link). */
+export async function publicApi(path) {
+  const headers = { ...CLIENT_HEADERS };
+  if (accessToken || hasSessionHint()) {
+    try { headers.Authorization = `Bearer ${await getAccessToken()}`; } catch { /* continue signed out */ }
+  }
+  const response = await send(path, { headers, cache: 'no-store' });
+  const data = await readJson(response);
+  if (!response.ok) throw errorFrom(response, data);
+  return data || {};
+}
+
 /** Multipart upload that reports progress (0-1), used for lesson videos. */
 export async function upload(path, { method = 'POST', form, onProgress }) {
   const token = await getAccessToken();

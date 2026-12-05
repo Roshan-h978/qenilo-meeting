@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 const ROUTES = [
   ['learn', /^\/learn$/],
   ['progress', /^\/progress$/],
+  ['inbox', /^\/inbox$/],
   ['course', /^\/courses\/(?<courseId>\d+)$/],
   ['study', /^\/study\/(?<lessonId>\d+)$/],
   ['summary', /^\/summaries\/(?<sessionId>[0-9a-f-]{36})$/],
