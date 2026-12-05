@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.core.cache import cache
 from django.utils import timezone
 
 from learning.models import Assignment, EngagementSample, Enrollment, Intervention, StudySession, TeacherAlert
@@ -17,6 +18,10 @@ def finish_session(api, lesson_id, states):
 
 
 class TeacherAlertTests(LearningFixture):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
     def test_teacher_is_told_when_a_student_struggles(self):
         self.enrol()
         session, response = finish_session(self.student_api, self.lesson.pk, ["disengaged"] * 50 + ["engaged"] * 20)

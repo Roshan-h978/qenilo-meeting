@@ -391,3 +391,29 @@
 .mt-text-button { padding: 0; border: 0; background: none; color: #1a73e8; font: inherit; font-weight: 600; cursor: pointer; }
 .mt-inapp-note { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #fef7e0; color: #5f4300; font-size: 13px; line-height: 1.4; }
 .mt-inapp-note button { flex: 0 0 auto; padding: 6px 10px; border: 1px solid #e3c766; border-radius: 8px; background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+
+/* ---------- Floating mini call (shown on other pages while a call is running) ---------- */
+.mini-call { position: fixed; right: 20px; bottom: 20px; z-index: 60; width: 300px; overflow: hidden; border-radius: 18px; background: #0b1226; color: #fff; box-shadow: 0 18px 48px rgba(8, 15, 40, .35), 0 0 0 1px rgba(255, 255, 255, .06); animation: mini-call-in .2s ease-out both; }
+.mini-call audio { display: none; }
+.mini-call-stage { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; background: #1b2440; cursor: pointer; }
+.mini-call-stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mini-call-stage video.is-mirrored { transform: scaleX(-1); }
+.mini-call-avatar { display: grid; place-items: center; width: 100%; height: 100%; color: #9fb4e8; }
+.mini-call-name { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55); font-size: 12px; font-weight: 600; color: #fff; }
+.mini-call-info { display: grid; gap: 2px; padding: 10px 14px 4px; }
+.mini-call-info strong { overflow: hidden; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+.mini-call-info small { display: flex; align-items: center; gap: 6px; color: #aab6d3; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mini-call-live { width: 8px; height: 8px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 3px rgba(52, 199, 89, .25); }
+.mini-call-actions { display: flex; justify-content: center; gap: 10px; padding: 8px 14px 14px; }
+.mini-call-actions button { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: #26314f; color: #fff; cursor: pointer; transition: background .15s ease; }
+.mini-call-actions button:hover { background: #33416a; }
+.mini-call-actions button.is-off { background: #fce8e6; color: #c5221f; }
+.mini-call-actions button.is-return { background: #1a73e8; }
+.mini-call-actions button.is-leave { width: 54px; border-radius: 21px; background: #ea4335; }
+.mini-call-actions button:focus-visible, .mini-call-stage:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+@keyframes mini-call-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (max-width: 960px) {
+  .mini-call { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); width: min(240px, calc(100vw - 24px)); }
+  .mini-call-actions button { width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .mini-call { animation: none; } }

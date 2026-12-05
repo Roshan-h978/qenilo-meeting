@@ -17,6 +17,13 @@ if (sharedJoin) window.history.replaceState(null, '', `/#/join/${sharedJoin[1].r
 // Wake the API (it may be asleep on the free hosting plan) while the page is still rendering.
 if (import.meta.env.PROD) fetch('/api/health/', { cache: 'no-store' }).catch(() => {});
 
+// Open the connection to the API host early (from configuration, not a fixed address) so the call socket starts faster.
+const apiOrigin = (import.meta.env.VITE_WS_URL || '').replace(/^ws/, 'http').replace(/(https?:\/\/[^/]+).*/, '$1');
+if (/^https?:\/\//.test(apiOrigin)) {
+  const hint = Object.assign(document.createElement('link'), { rel: 'preconnect', href: apiOrigin, crossOrigin: '' });
+  document.head.appendChild(hint);
+}
+
 createRoot(document.getElementById('root')).render(
   <React.StrictMode><App /></React.StrictMode>
 );

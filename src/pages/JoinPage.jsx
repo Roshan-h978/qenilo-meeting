@@ -15,7 +15,7 @@ export default function JoinPage({ code, username, defaultMicOn, defaultCameraOn
   const [micOn, setMicOn] = useState(defaultMicOn);
   const [cameraOn, setCameraOn] = useState(defaultCameraOn);
   const [cameraError, setCameraError] = useState('');
-  const [guestName, setGuestName] = useState(() => localStorage.getItem('qenilo.guestName') || '');
+  const [guestName, setGuestName] = useState(() => { try { return localStorage.getItem('qenilo.guestName') || ''; } catch { return ''; } });
   const [joining, setJoining] = useState(false);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -58,7 +58,7 @@ export default function JoinPage({ code, username, defaultMicOn, defaultCameraOn
     event?.preventDefault();
     const name = guestName.trim();
     if (isGuest && !name) return;
-    if (isGuest) localStorage.setItem('qenilo.guestName', name);
+    if (isGuest) { try { localStorage.setItem('qenilo.guestName', name); } catch { /* private browsing */ } }
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
     setJoining(true);
