@@ -316,8 +316,10 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           break;
         case 'reaction': {
           const id = crypto.randomUUID();
-          setReactions(current => [...current, { id, emoji: message.emoji, username: message.userId === user?.id ? 'You' : message.username }].slice(-12));
-          window.setTimeout(() => setReactions(current => current.filter(item => item.id !== id)), 4200);
+          // Each sticker rises from a random spot near the bottom with its own sway, so several at once don't stack.
+          const float = { left: 8 + Math.random() * 64, sway: (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 22), duration: 3600 + Math.random() * 1200 };
+          setReactions(current => [...current, { id, emoji: message.emoji, username: message.userId === user?.id ? 'You' : message.username, ...float }].slice(-20));
+          window.setTimeout(() => setReactions(current => current.filter(item => item.id !== id)), float.duration + 100);
           break;
         }
         case 'room_state':

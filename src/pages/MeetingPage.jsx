@@ -166,7 +166,9 @@ export default function MeetingPage({
           <span>Share this link with people you want in the meeting</span>
           <button type="button" onClick={onCopyLink}><Icon name="copy" size={15}/>Copy joining link</button>
         </div>}
-        <div className="mt-reactions" aria-live="polite">{reactions.map(item => <span key={item.id} className="mt-reaction"><b>{item.emoji}</b><small>{item.username}</small></span>)}</div>
+        <div className="mt-reactions" aria-live="polite">{reactions.map(item => <span key={item.id} className="mt-reaction" style={{ left: `${item.left ?? 10}%`, '--sway': `${item.sway ?? 16}px`, animationDuration: `${item.duration ?? 4200}ms` }}>
+          <span className="mt-reaction-sway" style={{ animationDuration: `${item.duration ?? 4200}ms` }}><b>{item.emoji}</b><small>{item.username}</small></span>
+        </span>)}</div>
       </section>
 
       {panel && <aside className="mt-panel" aria-label="Meeting side panel">
