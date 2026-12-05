@@ -251,6 +251,22 @@ class RoomSignalingTests(TransactionTestCase):
         async_to_sync(exercise_access)()
 
 
+    def test_someone_who_disconnects_is_not_offered_to_the_next_person(self):
+        async def exercise():
+            host, guest = await self.connect_both()
+            await guest.disconnect()
+            await host.receive_json_from()  # peer_disconnected
+            await host.disconnect()
+            again = self.socket(self.guest)
+            try:
+                self.assertTrue((await again.connect())[0])
+                ready = await again.receive_json_from()
+                self.assertEqual(ready["participants"], [])  # the host left, so nobody else is offered
+            finally:
+                await again.disconnect()
+
+        async_to_sync(exercise)()
+
     def connect_both(self):
         async def run():
             host = self.socket(self.host)
