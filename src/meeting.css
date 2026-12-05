@@ -98,6 +98,14 @@
 .mt-alone span { color: #5b6476; font-size: 13px; }
 .mt-alone button { display: inline-flex; align-items: center; gap: 7px; margin-top: 6px; padding: 8px 14px; border: 0; border-radius: 999px; background: #e8f0fe; color: #1a56db; font-weight: 600; font-size: 13px; }
 
+.mt-signal { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; margin-left: 2px; }
+.mt-signal i { width: 3px; border-radius: 1px; background: rgba(255, 255, 255, .28); }
+.mt-signal i:nth-child(1) { height: 4px; }
+.mt-signal i:nth-child(2) { height: 8px; }
+.mt-signal i:nth-child(3) { height: 12px; }
+.mt-signal.is-fair i:nth-child(-n+2) { background: #fbbc04; }
+.mt-signal.is-poor i:nth-child(1) { background: #f28b82; }
+.mt-status.is-weak .mt-status-dot { background: #fbbc04; box-shadow: 0 0 10px rgba(251, 188, 4, .5); }
 .mt-reactions { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; container-type: size; }
 .mt-reaction { position: absolute; bottom: 12px; will-change: transform, opacity; animation: mt-float 4.2s cubic-bezier(.22, .61, .36, 1) forwards; }
 .mt-reaction-sway { display: flex; flex-direction: column; align-items: center; gap: 4px; animation: mt-sway 4.2s ease-in-out forwards; }

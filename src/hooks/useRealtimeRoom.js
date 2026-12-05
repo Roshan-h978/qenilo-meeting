@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, openSocket } from '../lib/api.js';
+import { cameraCap, nextVideoBitrate, rateConnection, resolutionScaleFor, screenCap, steadyQuality, summarizeStats, tuneSender } from '../lib/callQuality.js';
+
+// How often each connection is measured and its video re-tuned.
+const ADAPT_INTERVAL_MS = 2000;
 
 const FALLBACK_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -26,6 +30,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
   const [participants, setParticipants] = useState([]);
   const [remoteStreams, setRemoteStreams] = useState([]);
   const [peerStates, setPeerStates] = useState({});
+  const [peerQuality, setPeerQuality] = useState({});
   const [messages, setMessages] = useState([]);
   const [reactions, setReactions] = useState([]);
   const [status, setStatus] = useState('offline');
@@ -83,6 +88,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       setParticipants([]);
       setRemoteStreams([]);
       setPeerStates({});
+      setPeerQuality({});
       setMessages([]);
       setReactions([]);
       return undefined;
@@ -96,6 +102,8 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
     let reconnectAttempts = 0;
     let refreshAttempts = 0;
     let lastHeartbeatAckAt = 0;
+    let adaptTimer;
+    let adapting = false;
     let rtcConfiguration = { iceServers: FALLBACK_ICE_SERVERS };
     let socket;
     const peerConnections = peersRef.current;
@@ -116,7 +124,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
     const restartPeer = (userId, peer) => {
       if (disposed || peer.connection.signalingState === 'closed') return;
       const now = Date.now();
-      if (now - peer.lastRestartAt < 8000) return;
+      if (now - peer.lastRestartAt < 4000) return;
       peer.lastRestartAt = now;
       updatePeerStatus(userId, 'reconnecting');
       try { peer.connection.restartIce(); } catch { updatePeerStatus(userId, 'failed'); }
@@ -145,6 +153,10 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         senders: new Map(),
         lastRestartAt: 0,
         disconnectTimer: null,
+        statsCounters: {},
+        qualityHistory: [],
+        goodStreak: 0,
+        bitrates: new Map(),
       };
       peerConnections.set(userId, peer);
 
@@ -187,7 +199,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           peer.disconnectTimer = window.setTimeout(() => {
             peer.disconnectTimer = null;
             if (connection.iceConnectionState === 'disconnected') restartPeer(userId, peer);
-          }, 5000);
+          }, 2000);
         }
       };
       connection.onnegotiationneeded = async () => {
@@ -207,6 +219,47 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       updatePeerStatus(userId, 'connecting');
       return peer;
     };
+
+    // Measures every connection and fits the video sent over it to what that line can carry right now.
+    const adaptConnections = async () => {
+      if (adapting || disposed) return;
+      adapting = true;
+      try {
+        const peerCount = peerConnections.size;
+        const screenTrackIds = new Set((mediaRef.current.screenStream?.getTracks() || []).map(track => track.id));
+        const levels = {};
+        for (const [userId, peer] of peerConnections) {
+          const connection = peer.connection;
+          if (connection.connectionState !== 'connected') continue;
+          let report;
+          try { report = await connection.getStats(); } catch { continue; }
+          if (disposed) return;
+          const stats = summarizeStats(report, peer.statsCounters);
+          peer.statsCounters = stats.counters;
+          const quality = rateConnection(stats);
+          peer.qualityHistory = [...peer.qualityHistory, quality].slice(-3);
+          peer.goodStreak = quality === 'good' ? peer.goodStreak + 1 : 0;
+          levels[userId] = steadyQuality(peer.qualityHistory);
+          for (const sender of connection.getSenders()) {
+            const track = sender.track;
+            if (!track) continue;
+            if (track.kind === 'audio') { tuneSender(sender, { kind: 'audio' }); continue; }
+            const isScreen = screenTrackIds.has(track.id);
+            const cap = isScreen ? screenCap(peerCount) : cameraCap(peerCount);
+            const bitrate = nextVideoBitrate({ current: peer.bitrates.get(track.id), cap, quality, goodStreak: peer.goodStreak, available: stats.available });
+            peer.bitrates.set(track.id, bitrate);
+            tuneSender(sender, { kind: 'video', isScreen, maxBitrate: bitrate, scale: resolutionScaleFor(bitrate) });
+          }
+        }
+        setPeerQuality(current => {
+          const keys = Object.keys(levels);
+          return keys.length === Object.keys(current).length && keys.every(key => current[key] === levels[key]) ? current : levels;
+        });
+      } finally {
+        adapting = false;
+      }
+    };
+    adaptTimer = window.setInterval(adaptConnections, ADAPT_INTERVAL_MS);
 
     const removePeer = userId => {
       const peer = peerConnections.get(userId);
@@ -448,6 +501,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       if (heartbeatTimer) window.clearInterval(heartbeatTimer);
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (credentialRefreshTimer) window.clearTimeout(credentialRefreshTimer);
+      if (adaptTimer) window.clearInterval(adaptTimer);
       window.removeEventListener('online', handleOnline);
       if (socket) {
         socket.onopen = null;
@@ -486,7 +540,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
   };
 
   return {
-    participants, remoteStreams, peerStates, messages, reactions, status, relayAvailable, hostId, roomState,
+    participants, remoteStreams, peerStates, peerQuality, messages, reactions, status, relayAvailable, hostId, roomState,
     isHost: hostId != null && hostId === user?.id,
     sendChat, sendReaction, hostAction,
   };

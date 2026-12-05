@@ -191,6 +191,8 @@ export default function useMeetingSession({ settings, active, onToast }) {
     }
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+      // Tells the encoder to keep text sharp rather than motion smooth when the network gets tight.
+      for (const track of stream.getVideoTracks()) if ('contentHint' in track) track.contentHint = 'detail';
       screenStreamRef.current = stream;
       setScreenStream(stream);
       setShareActive(true);
