@@ -28,7 +28,15 @@ const StreamVideo = memo(function StreamVideo({ stream, version, muted, classNam
   return <video ref={videoRef} className={className} autoPlay muted={muted} playsInline aria-label={label}/>;
 });
 
-const VideoTile = memo(function VideoTile({ name, stream, version, isLocal, isScreen, showVideo, micOn, handRaised, speaking, isHostTile, canModerate, onMute, onRemove }) {
+const QUALITY_TEXT = { good: 'Good connection', fair: 'Unstable connection', poor: 'Weak connection — video lowered to keep the voice clear' };
+
+/** Three bars like a phone's signal, shown only when a connection isn't good. */
+function SignalBars({ quality }) {
+  if (quality !== 'fair' && quality !== 'poor') return null;
+  return <span className={`mt-signal is-${quality}`} title={QUALITY_TEXT[quality]} role="img" aria-label={QUALITY_TEXT[quality]}><i/><i/><i/></span>;
+}
+
+const VideoTile = memo(function VideoTile({ name, stream, version, isLocal, isScreen, showVideo, micOn, handRaised, speaking, isHostTile, quality, canModerate, onMute, onRemove }) {
   const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
   return <div className={`mt-tile ${isScreen ? 'is-screen' : ''} ${speaking ? 'is-speaking' : ''} ${handRaised ? 'has-hand' : ''}`}>
     {/* Remote videos stay mounted while the camera is off, because they also play that person's voice. */}
@@ -39,6 +47,7 @@ const VideoTile = memo(function VideoTile({ name, stream, version, isLocal, isSc
       {handRaised && <span className="mt-hand-badge" title="Hand raised"><Icon name="hand" size={13}/></span>}
       <span>{isScreen ? `${name} (presenting)` : name}{isLocal && !isScreen ? ' (You)' : ''}</span>
       {isHostTile && !isScreen && <span className="mt-host-tag">Host</span>}
+      {!isLocal && !isScreen && <SignalBars quality={quality}/>}
     </div>
     {!isScreen && <span className={`mt-mic-badge ${micOn ? 'is-on' : ''}`} title={micOn ? 'Microphone on' : 'Muted'}><Icon name={micOn ? 'mic' : 'micOff'} size={14}/></span>}
     {canModerate && !isLocal && !isScreen && <div className="mt-tile-actions">
@@ -70,7 +79,7 @@ export default function MeetingPage({
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState(null);
   const [seenMessages, setSeenMessages] = useState(0);
-  const { participants, remoteStreams, peerStates, messages, reactions, status, relayAvailable, isHost, hostId, roomState } = realtime;
+  const { participants, remoteStreams, peerStates, peerQuality = {}, messages, reactions, status, relayAvailable, isHost, hostId, roomState } = realtime;
 
   useEffect(() => {
     const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === meetingRef.current);
@@ -123,7 +132,7 @@ export default function MeetingPage({
       people.push({
         key: `user-${person.userId}`, userId: person.userId, name: person.username || 'Participant', stream: camera?.stream, version: camera?.version,
         showVideo: hasVideo && state.cameraOn !== false, micOn: state.micOn !== false,
-        handRaised: Boolean(state.handRaised), isHostTile: person.userId === hostId,
+        handRaised: Boolean(state.handRaised), isHostTile: person.userId === hostId, quality: peerQuality[person.userId],
       });
       for (const item of streams) {
         if (item === camera) continue;
@@ -131,13 +140,16 @@ export default function MeetingPage({
       }
     }
     return { people, screens };
-  }, [cameraOn, localStream, localPerson?.userId, localName, micOn, handRaised, isHost, shareActive, screenStream, remotePeople, peerStates, remoteStreams, hostId]);
+  }, [cameraOn, localStream, localPerson?.userId, localName, micOn, handRaised, isHost, shareActive, screenStream, remotePeople, peerStates, remoteStreams, hostId, peerQuality]);
 
   const speaking = useSpeakingDetector(useMemo(() => tiles.people.filter(tile => tile.stream && tile.micOn).map(tile => ({ key: tile.key, stream: tile.stream })), [tiles.people]));
   const raisedHands = tiles.people.filter(tile => tile.handRaised).length;
   const presenting = tiles.screens.length > 0;
   const peopleCount = tiles.people.length;
-  const statusLabel = status === 'connected' ? 'Connected' : status === 'reconnecting' ? 'Reconnecting…' : status === 'configuring' ? 'Connecting…' : 'Offline';
+  // When every connection is weak at once, the problem is almost always this device's own network.
+  const qualityLevels = Object.values(peerQuality).filter(level => level !== 'unknown');
+  const ownNetworkWeak = qualityLevels.length > 0 && qualityLevels.every(level => level === 'poor');
+  const statusLabel = status === 'connected' ? (ownNetworkWeak ? 'Weak connection' : 'Connected') : status === 'reconnecting' ? 'Reconnecting…' : status === 'configuring' ? 'Connecting…' : 'Offline';
 
   const renderPersonTile = ({ key, ...tile }) => <VideoTile key={key} {...tile} speaking={speaking.has(key)} canModerate={isHost}
     onMute={() => realtime.hostAction('mute', { targetUserId: tile.userId })}
@@ -150,7 +162,7 @@ export default function MeetingPage({
     <header className="mt-topbar">
       <div className="mt-brand"><Brand compact onClick={onGoHome}/><span className="mt-divider"/><div><strong>{title}</strong><span>{roomCode ? `${roomCode.slice(0, 4)}-${roomCode.slice(4, 8)}-${roomCode.slice(8)}` : 'Personal workspace'}</span></div></div>
       <div className="mt-top-right">
-        {roomCode && <span className={`mt-status status-${status}`} role="status"><span className="mt-status-dot"/>{statusLabel}</span>}
+        {roomCode && <span className={`mt-status status-${status} ${status === 'connected' && ownNetworkWeak ? 'is-weak' : ''}`} role="status" title={ownNetworkWeak ? 'Your network is slow, so video quality was lowered to keep everyone’s voice clear' : undefined}><span className="mt-status-dot"/>{statusLabel}</span>}
         {roomState.isLocked && <span className="mt-pill" title="The host locked this meeting"><Icon name="lock" size={13}/>Locked</span>}
         <MeetingTimer startedAt={startedAt}/>
         {roomCode && <button type="button" className="mt-link-button" onClick={onCopyLink} title="Copy the meeting link"><Icon name="link" size={15}/><span>Copy link</span></button>}
@@ -240,7 +252,7 @@ export default function MeetingPage({
 
     {readyDialogOpen && roomCode && <div className="mt-ready" role="dialog" aria-labelledby="ready-title">
       <div className="mt-ready-head"><h2 id="ready-title">Your meeting's ready</h2><button type="button" className="mt-icon-button" onClick={onCloseReadyDialog} aria-label="Close"><Icon name="close"/></button></div>
-      <p>Share this link with others you want in the meeting. They join right away after signing in.</p>
+      <p>Share this link with others you want in the meeting. Anyone with it can join right away, no account needed.</p>
       <div className="mt-ready-link"><span>{meetingLink}</span><button type="button" onClick={onCopyLink} aria-label="Copy meeting link"><Icon name="copy" size={16}/></button></div>
       {typeof navigator !== 'undefined' && navigator.share && <button type="button" className="mt-secondary mt-share-button" onClick={onShareLink}><Icon name="sendLink" size={15}/>Share invite</button>}
       <small><Icon name="shield" size={13}/>As the host you can mute people, remove them and lock the meeting from the Host controls.</small>
