@@ -247,7 +247,7 @@ function LessonRow({ summary, index, analytics, navigate, onChanged, onToast }) 
       </div>
     </div>
     {open && <div className="editor-lesson-body">
-      {detail.loading && !lesson ? <Loading/> : detail.error ? <ErrorNotice message={detail.error} onRetry={detail.reload}/> : lesson && (editing
+      {detail.loading && !lesson ? <Loading variant="list"/> : detail.error ? <ErrorNotice message={detail.error} onRetry={detail.reload}/> : lesson && (editing
         ? <LessonForm lesson={lesson} onCancel={() => setEditing(false)} onSaved={async message => { setEditing(false); onToast(message); await detail.reload(); onChanged(); }}/>
         : <>
           <div className="lesson-facts">

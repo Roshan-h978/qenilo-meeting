@@ -3,11 +3,15 @@
 Each engagement sample covers one second of study time, so counts of samples are seconds.
 """
 from collections import Counter, defaultdict
+from datetime import timedelta
 
 from django.db.models import Avg, Count
+from django.utils import timezone
 
 from learning.models import (
+    Course,
     EngagementSample,
+    Enrollment,
     EngagementState,
     Intervention,
     SelfReport,
@@ -134,3 +138,137 @@ def course_analytics(course):
             "interventions": Intervention.objects.filter(session__in=sessions).count(),
         })
     return {"courseId": course.pk, "courseTitle": course.title, "studentCount": course.enrollments.count(), "lessons": lessons}
+
+
+PROGRESS_DAYS = 30
+
+
+def _session_counters(sessions):
+    """State counts per session, counted in the database rather than by loading every sample."""
+    counters = defaultdict(Counter)
+    rows = EngagementSample.objects.filter(session__in=sessions).values("session_id", "state").annotate(seconds=Count("id"))
+    for row in rows:
+        counters[row["session_id"]][row["state"]] += row["seconds"]
+    return counters
+
+
+def _study_streak(dates, today):
+    """Days in a row, ending today or yesterday, with at least one finished lesson."""
+    days = set(dates)
+    day = today if today in days else today - timedelta(days=1)
+    streak = 0
+    while day in days:
+        streak += 1
+        day -= timedelta(days=1)
+    return streak
+
+
+def learner_progress(user):
+    sessions = list(StudySession.objects.select_related("lesson", "lesson__course").filter(student=user, ended_at__isnull=False))
+    counters = _session_counters(sessions)
+    total = Counter()
+    for counter in counters.values():
+        total.update(counter)
+
+    today = timezone.localdate()
+    first_day = today - timedelta(days=PROGRESS_DAYS - 1)
+    daily = {first_day + timedelta(days=offset): Counter() for offset in range(PROGRESS_DAYS)}
+    courses = {}
+    session_dates = []
+    for session in sessions:
+        day = timezone.localdate(session.ended_at)
+        session_dates.append(day)
+        counter = counters.get(session.pk, Counter())
+        if day in daily:
+            daily[day].update(counter)
+        course = session.lesson.course
+        entry = courses.setdefault(course.pk, {"id": course.pk, "title": course.title, "sessions": 0, "lessons": set(), "counter": Counter(), "lastStudiedAt": session.ended_at})
+        entry["sessions"] += 1
+        entry["lessons"].add(session.lesson_id)
+        entry["counter"].update(counter)
+        entry["lastStudiedAt"] = max(entry["lastStudiedAt"], session.ended_at)
+
+    def window_attention(start, end):
+        counter = Counter()
+        for day, day_counter in daily.items():
+            if start <= day <= end:
+                counter.update(day_counter)
+        return attention_index(counter)
+
+    this_week = window_attention(today - timedelta(days=6), today)
+    last_week = window_attention(today - timedelta(days=13), today - timedelta(days=7))
+    interventions = list(Intervention.objects.filter(session__in=sessions).values_list("kind", "outcome"))
+    outcomes = Counter(outcome for _, outcome in interventions)
+    reports = SelfReport.objects.filter(session__in=sessions).aggregate(average=Avg("focus_rating"), count=Count("id"))
+    return {
+        "sessionCount": len(sessions),
+        "lessonCount": len({session.lesson_id for session in sessions}),
+        "courseCount": len(courses),
+        "enrolledCourses": Enrollment.objects.filter(student=user).count(),
+        "studySeconds": sum(total.values()),
+        "attention": attention_index(total),
+        "states": state_shares(total),
+        "cameraSessions": sum(1 for session in sessions if session.camera_used),
+        "streakDays": _study_streak(session_dates, today),
+        "attentionThisWeek": this_week,
+        "attentionLastWeek": last_week,
+        "daily": [
+            {"date": day.isoformat(), "studySeconds": sum(counter.values()), "attention": attention_index(counter)}
+            for day, counter in sorted(daily.items())
+        ],
+        "courses": sorted((
+            {
+                "id": entry["id"], "title": entry["title"], "sessions": entry["sessions"], "lessons": len(entry["lessons"]),
+                "studySeconds": sum(entry["counter"].values()), "attention": attention_index(entry["counter"]),
+                "lastStudiedAt": entry["lastStudiedAt"].isoformat(),
+            } for entry in courses.values()
+        ), key=lambda item: item["lastStudiedAt"], reverse=True),
+        "checkpoints": {"correct": outcomes.get(Intervention.Outcome.CORRECT, 0), "incorrect": outcomes.get(Intervention.Outcome.INCORRECT, 0)},
+        "interventions": {"total": len(interventions), "byKind": intervention_breakdown(interventions)},
+        "selfReport": {"average": round(reports["average"], 2) if reports["average"] else None, "count": reports["count"]},
+    }
+
+
+def teaching_progress(user):
+    courses = list(Course.objects.filter(instructor=user).annotate(student_count=Count("enrollments", distinct=True), lesson_count=Count("lessons", distinct=True)))
+    if not courses:
+        return {"courseCount": 0, "publishedCount": 0, "lessonCount": 0, "studentCount": 0, "sessionCount": 0, "studySeconds": 0, "attention": None, "courses": [], "weakestLessons": []}
+    # The instructor's own previews are not student data.
+    sessions = list(StudySession.objects.select_related("lesson").filter(lesson__course__in=courses).exclude(student=user))
+    counters = _session_counters(sessions)
+    by_course = defaultdict(Counter)
+    by_lesson = defaultdict(Counter)
+    lesson_titles = {}
+    for session in sessions:
+        counter = counters.get(session.pk, Counter())
+        by_course[session.lesson.course_id].update(counter)
+        by_lesson[session.lesson_id].update(counter)
+        lesson_titles[session.lesson_id] = (session.lesson.title, session.lesson.course_id)
+    total = Counter()
+    for counter in by_course.values():
+        total.update(counter)
+    course_titles = {course.pk: course.title for course in courses}
+    weakest = sorted(
+        (
+            {"id": lesson_id, "title": lesson_titles[lesson_id][0], "courseTitle": course_titles[lesson_titles[lesson_id][1]],
+             "attention": attention_index(counter), "studySeconds": sum(counter.values())}
+            for lesson_id, counter in by_lesson.items()
+            if attention_index(counter) is not None and sum(counter.values()) >= 30
+        ),
+        key=lambda item: item["attention"],
+    )[:5]
+    return {
+        "courseCount": len(courses),
+        "publishedCount": sum(1 for course in courses if course.is_published),
+        "lessonCount": sum(course.lesson_count for course in courses),
+        "studentCount": Enrollment.objects.filter(course__in=courses).values("student").distinct().count(),
+        "sessionCount": len(sessions),
+        "studySeconds": sum(total.values()),
+        "attention": attention_index(total),
+        "courses": [
+            {"id": course.pk, "title": course.title, "isPublished": course.is_published, "students": course.student_count,
+             "lessons": course.lesson_count, "studySeconds": sum(by_course[course.pk].values()), "attention": attention_index(by_course[course.pk])}
+            for course in courses
+        ],
+        "weakestLessons": weakest,
+    }

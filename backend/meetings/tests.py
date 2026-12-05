@@ -58,6 +58,34 @@ class MeetingRoomApiTests(TestCase):
         self.assertEqual(self.host_client.get(f"/api/rooms/{room_code}/").json()["participantCount"], 1)
         self.assertEqual(guest_client.get(f"/api/rooms/{room_code}/").status_code, 403)
 
+    def test_invite_link_preview_shows_title_without_joining(self):
+        code = self.create_room().json()["code"]
+        preview = app_client(self.guest).get(f"/api/rooms/{code.lower()}/preview/")
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview.json()["title"], "Project kickoff")
+        self.assertEqual(preview.json()["participantCount"], 1)
+        self.assertNotIn("participants", preview.json())
+        self.assertFalse(RoomMembership.objects.filter(room__code=code, user=self.guest).exists())
+        self.assertEqual(app_client(self.guest).get("/api/rooms/NOSUCHROOM12/preview/").status_code, 404)
+
+    def test_locked_room_admits_only_existing_members_and_removed_people_stay_out(self):
+        code = self.create_room().json()["code"]
+        room = MeetingRoom.objects.get(code=code)
+        guest_client = app_client(self.guest)
+        self.assertEqual(self.post(guest_client, f"/api/rooms/{code}/join/", {}).status_code, 200)
+        room.is_locked = True
+        room.save()
+        latecomer = User.objects.create_user(username="latecomer", password="latecomer-password")
+        self.assertEqual(self.post(app_client(latecomer), f"/api/rooms/{code}/join/", {}).status_code, 403)
+        self.assertEqual(self.post(guest_client, f"/api/rooms/{code}/join/", {}).status_code, 200)
+
+        RoomMembership.objects.filter(room=room, user=self.guest).update(removed_at=timezone.now(), left_at=timezone.now())
+        self.assertEqual(self.post(guest_client, f"/api/rooms/{code}/join/", {}).status_code, 403)
+
+        room.is_active = False
+        room.save()
+        self.assertEqual(self.post(self.host_client, f"/api/rooms/{code}/join/", {}).status_code, 410)
+
     def test_room_endpoints_require_a_token_and_json(self):
         room = MeetingRoom.objects.create(title="Private room", host=self.host)
         self.assertEqual(app_client().get(f"/api/rooms/{room.code}/").status_code, 401)
@@ -221,3 +249,79 @@ class RoomSignalingTests(TransactionTestCase):
             self.assertFalse(connected)
 
         async_to_sync(exercise_access)()
+
+
+    def connect_both(self):
+        async def run():
+            host = self.socket(self.host)
+            guest = self.socket(self.guest)
+            self.assertTrue((await host.connect())[0])
+            await host.receive_json_from()
+            self.assertTrue((await guest.connect())[0])
+            await guest.receive_json_from()
+            await host.receive_json_from()  # peer_joined
+            return host, guest
+        return run()
+
+    def test_host_can_mute_lock_and_remove_participants(self):
+        async def exercise():
+            host, guest = await self.connect_both()
+            try:
+                # Participant state reaches the others, not the sender.
+                await guest.send_json_to({"type": "state", "micOn": True, "cameraOn": False, "handRaised": True, "cameraStreamId": "cam-1"})
+                state = await host.receive_json_from()
+                self.assertEqual(state, {"type": "peer_state", "userId": self.guest.pk, "micOn": True, "cameraOn": False, "handRaised": True, "cameraStreamId": "cam-1"})
+
+                # Only the host may use host controls.
+                await guest.send_json_to({"type": "host_action", "action": "mute", "targetUserId": self.host.pk})
+                self.assertEqual((await guest.receive_json_from())["type"], "error")
+
+                await host.send_json_to({"type": "host_action", "action": "mute", "targetUserId": self.guest.pk})
+                self.assertEqual(await guest.receive_json_from(), {"type": "host_command", "action": "mute"})
+
+                await host.send_json_to({"type": "host_action", "action": "lock_mics", "enabled": True})
+                self.assertEqual((await host.receive_json_from())["micsLocked"], True)
+                self.assertEqual((await guest.receive_json_from())["type"], "room_state")
+                self.assertEqual(await guest.receive_json_from(), {"type": "host_command", "action": "mute", "everyone": True})
+                self.assertTrue(await host.receive_nothing())
+
+                # With microphones locked, a participant cannot report an open mic.
+                await guest.send_json_to({"type": "state", "micOn": True})
+                self.assertEqual((await guest.receive_json_from())["action"], "mute")
+                self.assertEqual((await host.receive_json_from())["micOn"], False)
+
+                await guest.send_json_to({"type": "reaction", "emoji": "👏"})
+                self.assertEqual((await host.receive_json_from())["emoji"], "👏")
+                self.assertEqual((await guest.receive_json_from())["emoji"], "👏")
+
+                await host.send_json_to({"type": "host_action", "action": "remove", "targetUserId": self.guest.pk})
+                self.assertEqual(await guest.receive_json_from(), {"type": "host_command", "action": "remove"})
+                self.assertEqual((await host.receive_json_from())["removed"], True)
+                self.assertEqual((await guest.receive_output())["type"], "websocket.close")
+            finally:
+                await host.disconnect()
+                await guest.disconnect()
+
+        async_to_sync(exercise)()
+        membership = RoomMembership.objects.get(room=self.room, user=self.guest)
+        self.assertIsNotNone(membership.removed_at)
+        self.assertTrue(MeetingRoom.objects.get(pk=self.room.pk).mics_locked)
+
+    def test_host_can_end_the_meeting_for_everyone(self):
+        async def exercise():
+            host, guest = await self.connect_both()
+            try:
+                await host.send_json_to({"type": "host_action", "action": "end_meeting"})
+                self.assertEqual(await guest.receive_json_from(), {"type": "meeting_ended"})
+                self.assertEqual(await host.receive_json_from(), {"type": "meeting_ended"})
+                # The server closes every connection, so nobody can keep chatting in an ended meeting.
+                self.assertEqual((await guest.receive_output())["type"], "websocket.close")
+                self.assertEqual((await host.receive_output())["type"], "websocket.close")
+            finally:
+                await host.disconnect()
+                await guest.disconnect()
+
+        async_to_sync(exercise)()
+        room = MeetingRoom.objects.get(pk=self.room.pk)
+        self.assertFalse(room.is_active)
+        self.assertIsNotNone(room.ended_at)

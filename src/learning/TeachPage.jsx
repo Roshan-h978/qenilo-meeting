@@ -31,7 +31,7 @@ export default function TeachPage({ navigation, navigate, toast, onToast }) {
   return <LearningShell navigation={navigation} activePage="teach" toast={toast}>
     <PageTitle title="Your courses" description="Create lessons, add checkpoint questions, and see where students lose focus." actions={<button className="learn-button is-primary" type="button" onClick={() => setCreating(true)}><Icon name="plus" size={16}/>New course</button>}/>
     <ErrorNotice message={error} onRetry={reload}/>
-    {loading && !data ? <Loading/> : courses.length ? <div className="course-grid">{courses.map(course => <CourseCard
+    {loading && !data ? <Loading variant="cards"/> : courses.length ? <div className="course-grid">{courses.map(course => <CourseCard
       key={course.id}
       course={course}
       onOpen={() => navigate('course-editor', { courseId: course.id })}

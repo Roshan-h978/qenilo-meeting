@@ -27,7 +27,7 @@ export default function LearnPage({ navigation, navigate, toast, username }) {
   return <LearningShell navigation={navigation} activePage="learn" toast={toast}>
     <PageTitle title={`Welcome back${username ? `, ${username}` : ''}`} description="Pick up a lesson. QENILO notices when your focus drifts and helps you get back on track — your camera video never leaves this device."/>
     <ErrorNotice message={catalog.error} onRetry={catalog.reload}/>
-    {catalog.loading && !catalog.data ? <Loading/> : <>
+    {catalog.loading && !catalog.data ? <Loading variant="cards"/> : <>
       <section className="learn-section" aria-labelledby="my-courses">
         <h2 id="my-courses">My courses</h2>
         {enrolled.length ? <div className="course-grid">{enrolled.map(course => <CourseCard key={course.id} course={course} onOpen={() => navigate('course', { courseId: course.id })}/>)}</div>

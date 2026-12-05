@@ -59,7 +59,7 @@ function CalibrationPanel({ detector, secondsLeft, onSkip, onWithoutCamera, onRe
         <p>Look at the screen as you normally would during a lesson. This takes {CALIBRATION_SECONDS} seconds and sets your personal baseline.</p>
         <div className="calibration-view">
           <video ref={videoRef} autoPlay muted playsInline aria-label="Your camera preview (stays on this device)"/>
-          {detector.status !== 'ready' && <div className="calibration-overlay"><Loading label="Starting the face tracker…"/></div>}
+          {detector.status !== 'ready' && <div className="calibration-overlay"><Loading variant="inline" label="Starting the face tracker…"/></div>}
         </div>
         {detector.status === 'ready' && <>
           <div className="calibration-progress" role="progressbar" aria-valuemin={0} aria-valuemax={CALIBRATION_SECONDS} aria-valuenow={CALIBRATION_SECONDS - secondsLeft}><span style={{ width: `${((CALIBRATION_SECONDS - secondsLeft) / CALIBRATION_SECONDS) * 100}%` }}/></div>

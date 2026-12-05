@@ -26,7 +26,7 @@ export default function RegisterPage({ onRegister, onGoogleSignIn, googleClientI
     <form className="auth-form" onSubmit={submit}>
       <fieldset className="role-choice">
         <legend>I want to</legend>
-        <label className={role === 'student' ? 'is-selected' : ''}><input type="radio" name="role" value="student" checked={role === 'student'} onChange={() => setRole('student')}/>Learn<small>Study lessons with focus support</small></label>
+        <label className={role === 'student' ? 'is-selected' : ''}><input type="radio" name="role" value="student" checked={role === 'student'} onChange={() => setRole('student')}/>Learn<small>Study lessons with focus support. You can still teach later.</small></label>
         <label className={role === 'instructor' ? 'is-selected' : ''}><input type="radio" name="role" value="instructor" checked={role === 'instructor'} onChange={() => setRole('instructor')}/>Teach<small>Create courses and see analytics</small></label>
       </fieldset>
       <label>Username<input autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} maxLength={150} required/></label>

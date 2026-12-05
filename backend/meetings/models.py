@@ -17,6 +17,12 @@ class MeetingRoom(models.Model):
     title = models.CharField(max_length=100)
     host = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hosted_meeting_rooms")
     is_active = models.BooleanField(default=True)
+    # Host controls, as in Google Meet: a locked room admits only people who were already in it, and
+    # locked microphones stop everyone except the host from unmuting.
+    is_locked = models.BooleanField(default=False)
+    mics_locked = models.BooleanField(default=False)
+    cameras_locked = models.BooleanField(default=False)
+    ended_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -29,6 +35,8 @@ class RoomMembership(models.Model):
     joined_at = models.DateTimeField()
     last_seen = models.DateTimeField()
     left_at = models.DateTimeField(null=True, blank=True)
+    # Set when the host removes someone; they cannot rejoin this room.
+    removed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("room", "user"), name="unique_room_membership")]

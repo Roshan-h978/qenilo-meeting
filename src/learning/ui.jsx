@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import PageHeader from '../components/PageHeader.jsx';
-import { api } from '../lib/api.js';
+import { api, responseCache } from '../lib/api.js';
 
 // Engagement states use the status palette with a text label beside every colour mark.
 export const STATES = [
@@ -47,21 +47,28 @@ export function shortDate(iso) {
 
 /** Loads JSON from the API and exposes loading, error and reload. */
 export function useApiData(path) {
-  const [state, setState] = useState({ data: null, error: '', loading: Boolean(path) });
+  // Show the last copy of this page's data at once (if there is one) while a fresh copy loads.
+  const [state, setState] = useState(() => ({ data: path ? responseCache.get(path) ?? null : null, error: '', loading: Boolean(path) }));
   const latest = useRef(path);
   const load = useCallback(async () => {
     if (!path) return;
     latest.current = path;
-    setState(current => ({ ...current, loading: true, error: '' }));
+    setState(current => ({ ...current, data: current.data ?? responseCache.get(path) ?? null, loading: true, error: '' }));
     try {
       const data = await api(path);
+      responseCache.set(path, data);
       if (latest.current === path) setState({ data, error: '', loading: false });
     } catch (error) {
+      responseCache.delete(path);
       if (latest.current === path) setState({ data: null, error: error.message, loading: false });
     }
   }, [path]);
   useEffect(() => { load(); }, [load]);
-  return { ...state, reload: load, setData: data => setState(current => ({ ...current, data })) };
+  const setData = useCallback(data => {
+    if (path) responseCache.set(path, data);
+    setState(current => ({ ...current, data }));
+  }, [path]);
+  return { ...state, reload: load, setData };
 }
 
 export function LearningShell({ navigation, activePage, children, toast, wide = false }) {
@@ -82,8 +89,38 @@ export function PageTitle({ eyebrow, title, description, actions, onBack, backLa
   </header>;
 }
 
-export function Loading({ label = 'Loading…' }) {
-  return <div className="learn-loading" role="status"><span className="learn-spinner" aria-hidden="true"/>{label}</div>;
+/** A shimmering placeholder block shown while content loads. */
+export function Skeleton({ width = '100%', height = 14, radius = 8, className = '', style }) {
+  return <span className={`skeleton ${className}`} style={{ width, height, borderRadius: radius, ...style }} aria-hidden="true"/>;
+}
+
+function SkeletonCard() {
+  return <div className="skeleton-card">
+    <Skeleton width={42} height={42} radius={12}/>
+    <Skeleton width="72%" height={18}/>
+    <Skeleton width="92%"/>
+    <Skeleton width="58%"/>
+    <div className="skeleton-row"><Skeleton width={70} height={22} radius={999}/><Skeleton width={90} height={22} radius={999}/></div>
+  </div>;
+}
+
+/**
+ * Loading placeholder. Pages show a skeleton shaped like the content that is coming, so the layout does
+ * not jump when data arrives. `variant="inline"` keeps the small spinner for overlays.
+ */
+export function Loading({ label = 'Loading…', variant = 'page' }) {
+  if (variant === 'inline') return <div className="learn-loading" role="status"><span className="learn-spinner" aria-hidden="true"/>{label}</div>;
+  return <div className={`skeleton-page is-${variant}`} role="status" aria-busy="true">
+    <span className="sr-only">{label}</span>
+    <div className="skeleton-title"><Skeleton width={110} height={12}/><Skeleton width="min(420px, 70%)" height={34} radius={10}/><Skeleton width="min(560px, 90%)"/></div>
+    {variant === 'cards' ? <div className="skeleton-grid">{[0, 1, 2, 3, 4, 5].map(index => <SkeletonCard key={index}/>)}</div>
+      : variant === 'list' ? <div className="skeleton-list">{[0, 1, 2, 3, 4].map(index => <div className="skeleton-list-row" key={index}><Skeleton width={38} height={38} radius={10}/><div><Skeleton width="45%" height={15}/><Skeleton width="70%"/></div></div>)}</div>
+      : <div className="skeleton-detail">
+        <div className="skeleton-stats">{[0, 1, 2, 3].map(index => <div className="skeleton-card is-stat" key={index}><Skeleton width="50%" height={12}/><Skeleton width="65%" height={26}/></div>)}</div>
+        <div className="skeleton-card is-wide"><Skeleton width="30%" height={18}/><Skeleton height={180} radius={12}/></div>
+        <div className="skeleton-list">{[0, 1, 2].map(index => <div className="skeleton-list-row" key={index}><Skeleton width={38} height={38} radius={10}/><div><Skeleton width="45%" height={15}/><Skeleton width="70%"/></div></div>)}</div>
+      </div>}
+  </div>;
 }
 
 export function ErrorNotice({ message, onRetry }) {

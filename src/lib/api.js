@@ -31,17 +31,38 @@ function firstMessage(value) {
   return '';
 }
 
+// A non-secret "this browser has a session" flag, so visitors who never signed in don't wait for the
+// session check at startup. The session itself stays in the HttpOnly cookie.
+const SESSION_HINT_KEY = 'qenilo.hasSession';
+
+export function hasSessionHint() {
+  try { return localStorage.getItem(SESSION_HINT_KEY) === '1'; } catch { return false; }
+}
+
+function setSessionHint(on) {
+  try { if (on) localStorage.setItem(SESSION_HINT_KEY, '1'); else localStorage.removeItem(SESSION_HINT_KEY); } catch { /* storage blocked */ }
+}
+
 function rememberTokens(data) {
   if (data?.access) {
+    setSessionHint(true);
     accessToken = data.access;
     accessExpiresAt = Date.now() + (data.accessExpiresIn ?? 300) * 1000;
   }
   return data;
 }
 
+/**
+ * Last successful GET response per path. Pages show it straight away when revisited and refresh it in
+ * the background, so moving between pages no longer waits for the network. Cleared on sign-out.
+ */
+export const responseCache = new Map();
+
 export function forgetTokens() {
   accessToken = null;
   accessExpiresAt = 0;
+  responseCache.clear();
+  setSessionHint(false);
 }
 
 async function readJson(response) {

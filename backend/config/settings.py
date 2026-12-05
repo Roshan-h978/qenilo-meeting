@@ -95,15 +95,16 @@ TEMPLATES = [
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DEBUG and not DATABASE_URL:
     raise ImproperlyConfigured("Set DATABASE_URL before running with DJANGO_DEBUG=false.")
-# Neon's pooled endpoint ("-pooler" in the host) runs PgBouncer in transaction mode: Django must not keep
-# its own persistent connections or use server-side cursors through it.
+# Neon's pooled endpoint ("-pooler" in the host) runs PgBouncer in transaction mode, so server-side cursors
+# are off. Django still keeps its client connection to PgBouncer open for a minute: opening a new TLS
+# connection to Neon for every request added a full network round trip (or several) to each API call.
 DATABASE_POOLED = bool(DATABASE_URL) and "-pooler." in DATABASE_URL
 DATABASES = {
     "default": {
         **dj_database_url.parse(
             DATABASE_URL,
-            conn_max_age=0 if DATABASE_POOLED else 600,
-            conn_health_checks=not DATABASE_POOLED,
+            conn_max_age=60 if DATABASE_POOLED else 600,
+            conn_health_checks=True,
             ssl_require=env_flag("DATABASE_SSL_REQUIRE"),
         ),
         "DISABLE_SERVER_SIDE_CURSORS": DATABASE_POOLED,
@@ -162,6 +163,8 @@ REST_FRAMEWORK = {
         "learning_content": os.getenv("LEARNING_CONTENT_RATE", "120/min"),
         "learning_upload": os.getenv("LEARNING_UPLOAD_RATE", "30/hour"),
         "learning_data": os.getenv("LEARNING_DATA_RATE", "10/hour"),
+        "rooms_create": os.getenv("ROOMS_CREATE_RATE", "30/hour"),
+        "rooms_lookup": os.getenv("ROOMS_LOOKUP_RATE", "60/min"),
     },
 }
 
@@ -236,3 +239,7 @@ LOGGING = {
     # Never log request bodies or headers: they can contain passwords and tokens.
     "loggers": {"django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
 }
+
+# Total size of uploaded lesson videos per teacher. Anyone can teach, so this keeps one account from
+# filling the server's disk. Administrators are not limited.
+LEARNING_VIDEO_QUOTA_BYTES = int(os.getenv("LEARNING_VIDEO_QUOTA_MB", "2048")) * 1024 * 1024

@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, authRequest, refreshAccess, SIGNED_OUT_EVENT, signOutRequest } from '../lib/api.js';
+import { ApiError, authRequest, hasSessionHint, refreshAccess, SIGNED_OUT_EVENT, signOutRequest } from '../lib/api.js';
 
 const UNREACHABLE = 'Can’t reach the account service. Check your connection, then try again.';
 
 export default function useAuth() {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // Only browsers that were signed in wait for the session check; everyone else sees the page at once.
+  const [loading, setLoading] = useState(hasSessionHint);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [connectionError, setConnectionError] = useState('');
 
   // On load, the HttpOnly refresh cookie (if any) is swapped for a fresh access token.
-  const refreshSession = useCallback(async () => {
-    setLoading(true);
+  const refreshSession = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true);
     setConnectionError('');
     try {
       const data = await refreshAccess();
@@ -27,7 +28,7 @@ export default function useAuth() {
     }
   }, []);
 
-  useEffect(() => { refreshSession(); }, [refreshSession]);
+  useEffect(() => { refreshSession({ quiet: !hasSessionHint() }); }, [refreshSession]);
 
   // A request found the session expired (or the user signed out in another tab).
   useEffect(() => {

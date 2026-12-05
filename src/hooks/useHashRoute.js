@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 // Hash routes keep every page linkable and survive a refresh without server routing.
 const ROUTES = [
   ['learn', /^\/learn$/],
+  ['progress', /^\/progress$/],
   ['course', /^\/courses\/(?<courseId>\d+)$/],
   ['study', /^\/study\/(?<lessonId>\d+)$/],
   ['summary', /^\/summaries\/(?<sessionId>[0-9a-f-]{36})$/],
@@ -11,7 +12,8 @@ const ROUTES = [
   ['live-class', /^\/teach\/courses\/(?<courseId>\d+)\/live$/],
   ['lesson-analytics', /^\/teach\/lessons\/(?<lessonId>\d+)\/analytics$/],
   ['meetings', /^\/meetings$/],
-  ['meeting', /^\/meeting$/],
+  ['meeting', /^\/meeting(?:\/(?<code>[A-Za-z0-9]{12}))?$/],
+  ['join', /^\/join\/(?<code>[A-Za-z0-9]{12})$/],
   ['recent', /^\/recent$/],
   ['calendar', /^\/calendar$/],
   ['settings', /^\/settings$/],
@@ -36,6 +38,8 @@ export function routePath(name, params = {}) {
     case 'summary': return `/summaries/${params.sessionId}`;
     case 'course-editor': return `/teach/courses/${params.courseId}`;
     case 'live-class': return `/teach/courses/${params.courseId}/live`;
+    case 'meeting': return params.code ? `/meeting/${params.code}` : '/meeting';
+    case 'join': return `/join/${params.code}`;
     case 'lesson-analytics': return `/teach/lessons/${params.lessonId}/analytics`;
     default: return `/${name}`;
   }
