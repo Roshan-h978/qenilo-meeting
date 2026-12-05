@@ -1,0 +1,18 @@
+name: Keep API awake
+
+# Render's free plan sleeps after 15 idle minutes and then takes ~40s to wake.
+# Pinging the database-free health check every 10 minutes keeps it warm.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping health check
+        run: curl --fail --silent --show-error --max-time 120 --retry 2 https://qenilo-api.onrender.com/api/health/
