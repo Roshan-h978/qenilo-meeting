@@ -60,7 +60,7 @@ export default function PageHeader({ sectionLinks, onHome, activePage, upcomingC
             <span className="nav-user-avatar" aria-hidden="true">{initial}{inboxCount > 0 && <i className="nav-avatar-dot"/>}</span><span className="nav-user-name">{username}</span><span className="nav-profile-chevron" aria-hidden="true">⌄</span>
           </button>
           {profileOpen && <div className="nav-profile-menu" id="qenilo-profile-menu">
-            <div className="nav-profile-summary"><span>Signed in as {role === 'admin' ? 'administrator' : 'learner and teacher'}</span><strong>{username}</strong></div>
+            <div className="nav-profile-summary"><span>Signed in as {role === 'admin' ? 'administrator' : role === 'guest' ? 'guest' : 'learner and teacher'}</span><strong>{username}</strong></div>
             {menuItems.map(item => <button key={item.id} className="nav-profile-item" type="button" aria-current={activePage === item.id ? 'page' : undefined} onClick={() => choose(item)}>
               <Icon name={item.icon} size={17}/><span>{item.label}</span>{item.count > 0 && <span className="nav-count">{item.count}</span>}
             </button>)}

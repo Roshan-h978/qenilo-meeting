@@ -1,5 +1,6 @@
 """Teacher inbox, assignments and student questions."""
 from django.db import transaction
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -110,7 +111,7 @@ def submission_data(submission, include_student=False):
     return data
 
 
-def assignment_data(assignment, user, manages):
+def assignment_data(assignment, user, manages, student_count=None, own_submissions=None):
     data = {
         "id": assignment.pk,
         "courseId": assignment.course_id,
@@ -123,16 +124,22 @@ def assignment_data(assignment, user, manages):
         "overdue": assignment.due_at is not None and assignment.due_at < timezone.now(),
     }
     if manages:
-        submitted = assignment.submissions.count()
-        students = assignment.course.enrollments.exclude(student=assignment.course.instructor).count()
+        # The course list annotates these counts in one query; a single assignment counts them here.
+        submitted = getattr(assignment, "submitted_count", None)
+        if submitted is None:
+            submitted = assignment.submissions.count()
+        reviewed = getattr(assignment, "reviewed_count", None)
+        if reviewed is None:
+            reviewed = assignment.submissions.filter(reviewed_at__isnull=False).count()
+        students = student_count if student_count is not None else assignment.course.enrollments.exclude(student=assignment.course.instructor).count()
         data.update({
             "studentCount": students,
             "submittedCount": submitted,
-            "reviewedCount": assignment.submissions.filter(reviewed_at__isnull=False).count(),
+            "reviewedCount": reviewed,
             "missingCount": max(students - submitted, 0),
         })
     else:
-        own = assignment.submissions.filter(student=user).first()
+        own = own_submissions.get(assignment.pk) if own_submissions is not None else assignment.submissions.filter(student=user).first()
         data["submission"] = submission_data(own) if own else None
     return data
 
@@ -163,7 +170,17 @@ def course_assignments(request, course_id):
         assignment = Assignment.objects.create(course=course, **payload.validated_data)
         return Response({"assignment": assignment_data(assignment, request.user, True)}, status=status.HTTP_201_CREATED)
     items = course.assignments.select_related("course", "course__instructor", "lesson")
-    return Response({"assignments": [assignment_data(item, request.user, manages) for item in items], "canManage": manages})
+    if manages:
+        items = items.annotate(
+            submitted_count=Count("submissions", distinct=True),
+            reviewed_count=Count("submissions", filter=Q(submissions__reviewed_at__isnull=False), distinct=True),
+        )
+        students = course.enrollments.exclude(student=course.instructor).count()
+        data = [assignment_data(item, request.user, True, student_count=students) for item in items]
+    else:
+        own = {item.assignment_id: item for item in Submission.objects.select_related("assignment").filter(assignment__course=course, student=request.user)}
+        data = [assignment_data(item, request.user, False, own_submissions=own) for item in items]
+    return Response({"assignments": data, "canManage": manages})
 
 
 @api_view(["GET", "PATCH", "DELETE"])

@@ -9,11 +9,15 @@ from django.utils import timezone
 
 from meetings.models import MeetingRoom, RoomMembership
 
+# Someone counts as in the call while they sent a heartbeat this recently.
+PRESENCE_SECONDS = 90
+
 SIGNAL_TYPES = {"offer", "answer", "ice_candidate"}
 MAX_SIGNAL_BYTES = 64 * 1024
 MESSAGE_WINDOW_SECONDS = 10
 MAX_ROOM_MESSAGES_PER_WINDOW = 20
-MAX_SIGNAL_MESSAGES_PER_WINDOW = 60
+# Each join trickles a few dozen network candidates per person already in the call.
+MAX_SIGNAL_MESSAGES_PER_WINDOW = 300
 MAX_HEARTBEATS_PER_WINDOW = 10
 MESSAGE_RATE_WINDOW_SECONDS = 10
 MAX_STATE_MESSAGES_PER_WINDOW = 30
@@ -66,6 +70,7 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
                 "event": {"type": "peer_disconnected", "userId": self.user_id, "username": self.username},
             })
             await self.channel_layer.group_discard(room_group, self.channel_name)
+            await self.mark_gone()
         if user_group:
             await self.channel_layer.group_discard(user_group, self.channel_name)
 
@@ -280,7 +285,7 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
             return None
         membership.last_seen = timezone.now()
         membership.save(update_fields=("last_seen",))
-        active_since = timezone.now() - timedelta(seconds=90)
+        active_since = timezone.now() - timedelta(seconds=PRESENCE_SECONDS)
         participants = membership.room.memberships.select_related("user").filter(
             left_at__isnull=True,
             removed_at__isnull=True,
@@ -325,6 +330,14 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
         now = timezone.now()
         MeetingRoom.objects.filter(pk=self.room_id).update(is_active=False, ended_at=now)
         RoomMembership.objects.filter(room_id=self.room_id, left_at__isnull=True).update(left_at=now)
+
+    @database_sync_to_async
+    def mark_gone(self):
+        """A closed connection stops counting as present at once, so people who join next don't try to
+        connect to someone who already left. Another open tab of the same person refreshes it within seconds."""
+        RoomMembership.objects.filter(room_id=self.room_id, user_id=self.user_id, left_at__isnull=True).update(
+            last_seen=timezone.now() - timedelta(seconds=PRESENCE_SECONDS + 1)
+        )
 
     @database_sync_to_async
     def touch_membership(self):

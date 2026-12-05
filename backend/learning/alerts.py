@@ -5,11 +5,12 @@ land in the teacher's inbox. Each alert has a dedupe key so the same event never
 """
 from collections import Counter
 
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Avg
 
 from learning import analytics
-from learning.models import Intervention, TeacherAlert
+from learning.models import Intervention, StudySession, TeacherAlert
 
 # A finished lesson counts as "needs help" when any of these holds.
 MIN_MEASURED_SECONDS = 60
@@ -20,6 +21,8 @@ MIN_WRONG_ANSWERS = 2
 MIN_STUDENTS_FOR_DROP = 3
 DROP_ATTENTION = 0.5
 DROP_MARGIN = 0.15
+# Re-reading a whole lesson's samples after every finished session would slow busy courses down.
+DROP_CHECK_INTERVAL_SECONDS = 5 * 60
 
 
 def raise_alert(*, teacher, course, kind, title, dedupe_key, detail="", lesson=None, student=None, target=None):
@@ -80,6 +83,12 @@ def check_finished_session(session):
 
 
 def check_lesson_drop(lesson):
+    students = (StudySession.objects.filter(lesson=lesson).exclude(student=lesson.course.instructor)
+                .values("student").distinct().count())
+    if students < MIN_STUDENTS_FOR_DROP:
+        return
+    if not cache.add(f"lesson-drop-check:{lesson.pk}", 1, DROP_CHECK_INTERVAL_SECONDS):
+        return
     report = analytics.lesson_analytics(lesson)
     overall = report["attention"]
     if report["studentCount"] < MIN_STUDENTS_FOR_DROP or overall is None or not report["dropPoints"]:

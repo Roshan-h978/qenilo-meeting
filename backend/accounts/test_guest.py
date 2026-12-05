@@ -36,6 +36,19 @@ class GuestJoinTests(TestCase):
         joined = app_client(user).post(f"/api/rooms/{self.room.code}/join/", content_type="application/json")
         self.assertEqual(joined.status_code, 200)
 
+    def test_guests_can_only_use_the_meeting_they_were_invited_to(self):
+        guest = User.objects.get(pk=self.guest().json()["user"]["id"])
+        client = app_client(guest)
+        self.assertEqual(client.get(f"/api/rooms/{self.room.code}/preview/").status_code, 200)
+        self.assertEqual(client.get("/api/auth/me/").status_code, 200)
+        blocked = [
+            client.post("/api/rooms/", data=json.dumps({"title": "Spam"}), content_type="application/json"),
+            client.post("/api/learning/courses/", data=json.dumps({"title": "Spam"}), content_type="application/json"),
+            client.get("/api/learning/courses/"),
+            client.get("/api/learning/inbox/?count=1"),
+        ]
+        self.assertEqual([response.status_code for response in blocked], [403, 403, 403, 403])
+
     def test_guests_cannot_join_missing_locked_or_ended_meetings(self):
         self.assertEqual(self.guest(code="AAAAAAAAAAAA").status_code, 404)
         self.room.is_locked = True

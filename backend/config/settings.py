@@ -146,7 +146,7 @@ ADMIN_URL = os.getenv("DJANGO_ADMIN_URL", "admin/").strip("/") + "/"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated", "config.permissions.GuestLimits"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
@@ -158,7 +158,7 @@ REST_FRAMEWORK = {
         "auth_refresh": os.getenv("AUTH_REFRESH_RATE", "60/min"),
         "auth_register": os.getenv("AUTH_REGISTER_RATE", "5/hour"),
         "auth_google": os.getenv("AUTH_GOOGLE_RATE", "10/min"),
-        "auth_guest": os.getenv("AUTH_GUEST_RATE", "10/hour"),
+        "auth_guest": os.getenv("AUTH_GUEST_RATE", "60/hour"),
         "learning_study": os.getenv("LEARNING_STUDY_RATE", "120/min"),
         "learning_session_start": os.getenv("LEARNING_SESSION_START_RATE", "30/min"),
         "learning_content": os.getenv("LEARNING_CONTENT_RATE", "120/min"),

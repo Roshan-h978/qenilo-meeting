@@ -128,11 +128,13 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
 
     const dropRemoteStream = streamId => setRemoteStreams(current => current.filter(item => item.streamId !== streamId));
 
-    const createPeer = userId => {
+    // `attachTracks: false` is for answering someone's first offer: the tracks are added after their offer is
+    // applied, so they ride on the offered slots and the answer carries them in a single round trip.
+    const createPeer = (userId, { attachTracks = true } = {}) => {
       const existing = peerConnections.get(userId);
       if (existing) return existing;
 
-      const connection = new RTCPeerConnection(rtcConfiguration);
+      const connection = new RTCPeerConnection({ ...rtcConfiguration, bundlePolicy: 'max-bundle', iceCandidatePoolSize: 2 });
       const peer = {
         connection,
         polite: Number(user?.id) > Number(userId),
@@ -166,6 +168,9 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         stream.onremovetrack = refresh;
         stream.onaddtrack = refresh;
         event.track.onended = refresh;
+        // A remote track starts "muted" until its first frames arrive: show the face the moment they do.
+        event.track.onunmute = refresh;
+        event.track.onmute = refresh;
         refresh();
       };
       connection.onconnectionstatechange = () => updatePeerStatus(userId, connection.connectionState);
@@ -186,6 +191,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         }
       };
       connection.onnegotiationneeded = async () => {
+        if (connection.signalingState !== 'stable') return;
         try {
           peer.makingOffer = true;
           await connection.setLocalDescription();
@@ -197,7 +203,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         }
       };
 
-      syncPeerTracks(peer);
+      if (attachTracks) syncPeerTracks(peer);
       updatePeerStatus(userId, 'connecting');
       return peer;
     };
@@ -218,7 +224,9 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
     };
 
     const handleSignal = async message => {
-      const peer = createPeer(message.fromUserId);
+      const isNewPeer = !peerConnections.has(message.fromUserId);
+      const answeringFirstOffer = isNewPeer && message.type === 'offer';
+      const peer = createPeer(message.fromUserId, { attachTracks: !answeringFirstOffer });
       const connection = peer.connection;
       try {
         if (message.type === 'offer' || message.type === 'answer') {
@@ -231,6 +239,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           await connection.setRemoteDescription(message.payload);
           peer.isSettingRemoteAnswerPending = false;
           for (const candidate of peer.pendingCandidates.splice(0)) await connection.addIceCandidate(candidate);
+          if (answeringFirstOffer) syncPeerTracks(peer);
 
           if (message.type === 'offer') {
             await connection.setLocalDescription();
@@ -283,7 +292,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           setParticipants(current => current.some(person => person.userId === message.userId)
             ? current
             : [...current, { userId: message.userId, username: message.username || 'Participant', isHost: false, isLocal: false }]);
-          createPeer(message.userId);
+          // The newcomer sends the offer; answering it (in handleSignal) avoids both sides offering at once.
           // Let the newcomer know this participant's mic, camera and hand state.
           sendState();
           break;

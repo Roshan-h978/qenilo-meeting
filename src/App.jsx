@@ -13,6 +13,7 @@ import useHashRoute from './hooks/useHashRoute.js';
 import { api } from './lib/api.js';
 import LandingPage from './learning/LandingPage.jsx';
 import { Loading } from './learning/ui.jsx';
+import MiniCall from './components/MiniCall.jsx';
 
 // Meeting pages load on demand; the join screen preloads the call screen while you check your camera.
 const loadMeetingPage = () => import('./pages/MeetingPage.jsx');
@@ -69,7 +70,8 @@ function App() {
   const auth = useAuth();
   // Unread teacher alerts, shown on the profile button. Checked on page changes and every minute.
   const [inboxCount, setInboxCount] = useState(0);
-  const signedInUser = auth.user?.id ?? auth.user?.username;
+  const isGuest = auth.user?.role === 'guest';
+  const signedInUser = isGuest ? null : auth.user?.id ?? auth.user?.username;
   useEffect(() => {
     if (!signedInUser) { setInboxCount(0); return undefined; }
     let cancelled = false;
@@ -81,10 +83,12 @@ function App() {
     const timer = window.setInterval(check, 60000);
     document.addEventListener('visibilitychange', check);
     return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
-  }, [signedInUser, route.name]);
+  }, [signedInUser]);
   const rooms = useRooms(setToast);
   const calendar = useCalendar(setToast);
-  const meeting = useMeetingSession({ settings, active: page === 'meeting', onToast: setToast });
+  // A call stays connected while its room is open, even when you move to another page.
+  const callOngoing = Boolean(instantRoom);
+  const meeting = useMeetingSession({ settings, active: page === 'meeting' || callOngoing, onToast: setToast });
   const endLocalMeeting = message => {
     meeting.finish();
     setPanel(null);
@@ -97,7 +101,7 @@ function App() {
   const realtime = useRealtimeRoom({
     room: instantRoom,
     user: auth.user,
-    active: page === 'meeting' && Boolean(instantRoom),
+    active: callOngoing,
     localStream: meeting.localStream,
     screenStream: meeting.screenStream,
     localState: {
@@ -306,32 +310,35 @@ function App() {
   // Learning pages need an account; teaching pages need an instructor account.
   useEffect(() => {
     if (auth.loading) return;
-    if (learningPages.has(page) && !auth.user) {
+    if (learningPages.has(page) && isGuest) {
+      navigate('meetings', {}, { replace: true });
+    } else if (learningPages.has(page) && !auth.user) {
       setReturnTo(route);
       auth.clearError();
       navigate('sign-in', {}, { replace: true });
     } else if (teachingPages.has(page) && auth.user && !teaches) {
       navigate('learn', {}, { replace: true });
     } else if (page === 'home' && auth.user) {
-      navigate(prefersTeaching ? 'teach' : 'learn', {}, { replace: true });
+      navigate(isGuest ? 'meetings' : prefersTeaching ? 'teach' : 'learn', {}, { replace: true });
     } else if (page === 'meeting' && (!meeting.title || (route.params.code && instantRoom?.code !== route.params.code.toUpperCase()))) {
       // A refreshed or shared meeting address goes through the join screen again.
       if (route.params.code && auth.user) navigate('join', { code: route.params.code.toUpperCase() }, { replace: true });
       else if (route.params.code) navigate('join', { code: route.params.code.toUpperCase() }, { replace: true });
       else navigate('meetings', {}, { replace: true });
     } else if ((page === 'sign-in' || page === 'register') && auth.user && !auth.busy && !returnTo && !pendingInstantMeeting && !pendingJoinCode && !pendingMeetingTitle) {
-      navigate(prefersTeaching ? 'teach' : 'learn', {}, { replace: true });
+      navigate(isGuest ? 'meetings' : prefersTeaching ? 'teach' : 'learn', {}, { replace: true });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, route.params.code, auth.loading, auth.user, teaches]);
 
   const navigation = {
     onHome: () => setPage('home'),
-    onOpenLearn: () => setPage('learn'),
-    onOpenProgress: () => setPage('progress'),
-    onOpenInbox: () => setPage('inbox'),
+    // Guests joined from a link with only a name: they use meetings, not learning or teaching.
+    onOpenLearn: isGuest ? undefined : () => setPage('learn'),
+    onOpenProgress: isGuest ? undefined : () => setPage('progress'),
+    onOpenInbox: isGuest ? undefined : () => setPage('inbox'),
     inboxCount,
-    onOpenTeach: () => setPage('teach'),
+    onOpenTeach: isGuest ? undefined : () => setPage('teach'),
     onOpenMeetings: () => setPage('meetings'),
     onOpenRecent: () => setPage('recent'),
     onOpenCalendar: () => setPage('calendar'),
@@ -345,156 +352,176 @@ function App() {
   };
   const learningProps = { navigation, navigate, toast, onToast: setToast };
 
-  if (auth.loading && (learningPages.has(page) || page === 'home' || page === 'join' || page === 'meeting')) {
-    return <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading label="Opening QENILO…"/></div></main></div>;
-  }
+  // The page itself; an ongoing call also shows as a floating mini window on every page but its own.
+  const renderPage = () => {
+    if (auth.loading && (learningPages.has(page) || page === 'home' || page === 'join' || page === 'meeting')) {
+      return <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading label="Opening QENILO…"/></div></main></div>;
+    }
 
-  if (page === 'join') return <Suspense fallback={meetingFallback}><JoinPage
-    key={route.params.code}
-    code={route.params.code.toUpperCase()}
-    username={auth.user ? settings.displayName?.trim() || auth.user.username : ''}
-    guestError={auth.error || auth.connectionError}
-    onSignIn={() => { setReturnTo(route); auth.clearError(); navigate('sign-in'); }}
-    defaultMicOn={settings.microphoneOn}
-    defaultCameraOn={settings.cameraOn}
-    busy={rooms.busy}
-    onJoin={async ({ guestName, ...media }) => {
-      const code = route.params.code.toUpperCase();
-      if (!auth.user && !(await auth.joinAsGuest(guestName, code))) return;
-      await openJoinedRoom(code, media);
-    }}
-    onBack={() => navigate('meetings')}
-    toast={toast}
-  /></Suspense>;
+    if (page === 'join') return <Suspense fallback={meetingFallback}><JoinPage
+      key={route.params.code}
+      code={route.params.code.toUpperCase()}
+      username={auth.user ? settings.displayName?.trim() || auth.user.username : ''}
+      guestError={auth.error || auth.connectionError}
+      onSignIn={() => { setReturnTo(route); auth.clearError(); navigate('sign-in'); }}
+      defaultMicOn={settings.microphoneOn}
+      defaultCameraOn={settings.cameraOn}
+      busy={rooms.busy}
+      onJoin={async ({ guestName, ...media }) => {
+        const code = route.params.code.toUpperCase();
+        if (!auth.user && !(await auth.joinAsGuest(guestName, code))) return;
+        await openJoinedRoom(code, media);
+      }}
+      onBack={() => navigate('meetings')}
+      toast={toast}
+    /></Suspense>;
 
-  if (page === 'learn') return <Suspense fallback={pageFallback}><LearnPage {...learningProps} username={auth.user?.username}/></Suspense>;
-  if (page === 'inbox') return <Suspense fallback={pageFallback}><InboxPage {...learningProps} onInboxChanged={setInboxCount}/></Suspense>;
-  if (page === 'progress') return <Suspense fallback={pageFallback}><ProgressPage {...learningProps}/></Suspense>;
-  if (page === 'course') return <Suspense fallback={pageFallback}><CoursePage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
-  if (page === 'study') return <Suspense fallback={pageFallback}><StudyPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
-  if (page === 'summary') return <Suspense fallback={pageFallback}><SummaryPage key={route.params.sessionId} sessionId={route.params.sessionId} {...learningProps}/></Suspense>;
-  if (page === 'teach' && teaches) return <Suspense fallback={pageFallback}><TeachPage {...learningProps}/></Suspense>;
-  if (page === 'course-editor' && teaches) return <Suspense fallback={pageFallback}><CourseEditorPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
-  if (page === 'live-class' && teaches) return <Suspense fallback={pageFallback}><LiveClassPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
-  if (page === 'lesson-analytics' && teaches) return <Suspense fallback={pageFallback}><LessonAnalyticsPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
-  if (page === 'home') return <LandingPage navigation={navigation} onSignIn={openSignIn} onRegister={() => { auth.clearError(); setPage('register'); }}/>;
+    if (page === 'learn') return <Suspense fallback={pageFallback}><LearnPage {...learningProps} username={auth.user?.username}/></Suspense>;
+    if (page === 'inbox') return <Suspense fallback={pageFallback}><InboxPage {...learningProps} onInboxChanged={setInboxCount}/></Suspense>;
+    if (page === 'progress') return <Suspense fallback={pageFallback}><ProgressPage {...learningProps}/></Suspense>;
+    if (page === 'course') return <Suspense fallback={pageFallback}><CoursePage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
+    if (page === 'study') return <Suspense fallback={pageFallback}><StudyPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
+    if (page === 'summary') return <Suspense fallback={pageFallback}><SummaryPage key={route.params.sessionId} sessionId={route.params.sessionId} {...learningProps}/></Suspense>;
+    if (page === 'teach' && teaches) return <Suspense fallback={pageFallback}><TeachPage {...learningProps}/></Suspense>;
+    if (page === 'course-editor' && teaches) return <Suspense fallback={pageFallback}><CourseEditorPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
+    if (page === 'live-class' && teaches) return <Suspense fallback={pageFallback}><LiveClassPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
+    if (page === 'lesson-analytics' && teaches) return <Suspense fallback={pageFallback}><LessonAnalyticsPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
+    if (page === 'home') return <LandingPage navigation={navigation} onSignIn={openSignIn} onRegister={() => { auth.clearError(); setPage('register'); }}/>;
 
-  if (page === 'sign-in') {
-    const authProps = {
-      error: auth.error,
-      connectionError: auth.connectionError,
-      busy: auth.busy,
-      onRetry: auth.refreshSession,
-    };
-    return <SignInPage {...authProps} onSignIn={finishSignIn} onGoogleSignIn={finishGoogleSignIn} googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID} onRegister={() => { auth.clearError(); setPage('register'); }} onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }} />;
-  }
+    if (page === 'sign-in') {
+      const authProps = {
+        error: auth.error,
+        connectionError: auth.connectionError,
+        busy: auth.busy,
+        onRetry: auth.refreshSession,
+      };
+      return <SignInPage {...authProps} onSignIn={finishSignIn} onGoogleSignIn={finishGoogleSignIn} googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID} onRegister={() => { auth.clearError(); setPage('register'); }} onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }} />;
+    }
 
-  if (page === 'register') return <RegisterPage
-    error={auth.error}
-    connectionError={auth.connectionError}
-    busy={auth.busy}
-    onRetry={auth.refreshSession}
-    onRegister={finishRegistration}
-    onGoogleSignIn={finishGoogleSignIn}
-    googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
-    onSignIn={() => { auth.clearError(); setPage('sign-in'); }}
-    onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }}
-  />;
+    if (page === 'register') return <RegisterPage
+      error={auth.error}
+      connectionError={auth.connectionError}
+      busy={auth.busy}
+      onRetry={auth.refreshSession}
+      onRegister={finishRegistration}
+      onGoogleSignIn={finishGoogleSignIn}
+      googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
+      onSignIn={() => { auth.clearError(); setPage('sign-in'); }}
+      onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }}
+    />;
 
-  if (page === 'calendar') return <Suspense fallback={pageFallback}><CalendarPage
-    navigation={navigation}
-    title={calendar.title}
-    onTitleChange={calendar.setTitle}
-    date={calendar.date}
-    onDateChange={calendar.setDate}
-    onSchedule={calendar.scheduleMeeting}
-    meetings={calendar.meetings}
-    onOpenRoom={title => openMeeting(title)}
-    toast={toast}
-    toLocalDateTime={toLocalDateTime}
-  /></Suspense>;
+    if (page === 'calendar') return <Suspense fallback={pageFallback}><CalendarPage
+      navigation={navigation}
+      title={calendar.title}
+      onTitleChange={calendar.setTitle}
+      date={calendar.date}
+      onDateChange={calendar.setDate}
+      onSchedule={calendar.scheduleMeeting}
+      meetings={calendar.meetings}
+      onOpenRoom={title => openMeeting(title)}
+      toast={toast}
+      toLocalDateTime={toLocalDateTime}
+    /></Suspense>;
 
-  if (page === 'recent') return <Suspense fallback={pageFallback}><RecentMeetingsPage
-    navigation={navigation}
-    onBack={() => setPage('meetings')}
-    meetings={meeting.history}
-    onOpenRoom={(title, outcomes) => openMeeting(title, outcomes)}
-    onRemoveMeeting={id => {
-      meeting.removeFromHistory(id);
-      setToast('Meeting removed from recent history');
-    }}
-    toast={toast}
-  /></Suspense>;
+    if (page === 'recent') return <Suspense fallback={pageFallback}><RecentMeetingsPage
+      navigation={navigation}
+      onBack={() => setPage('meetings')}
+      meetings={meeting.history}
+      onOpenRoom={(title, outcomes) => openMeeting(title, outcomes)}
+      onRemoveMeeting={id => {
+        meeting.removeFromHistory(id);
+        setToast('Meeting removed from recent history');
+      }}
+      toast={toast}
+    /></Suspense>;
 
-  if (page === 'settings') return <Suspense fallback={pageFallback}><SettingsPage
-    navigation={navigation}
-    onToast={setToast}
-    toast={toast}
-    displayName={settings.displayName}
-    onDisplayNameChange={displayName => setSettings(current => ({ ...current, displayName }))}
-    microphoneOn={settings.microphoneOn}
-    onMicrophoneChange={microphoneOn => setSettings(current => ({ ...current, microphoneOn }))}
-    cameraOn={settings.cameraOn}
-    onCameraChange={cameraOn => setSettings(current => ({ ...current, cameraOn }))}
-    noiseSuppression={settings.noiseSuppression}
-    onNoiseSuppressionChange={noiseSuppression => setSettings(current => ({ ...current, noiseSuppression }))}
-    echoCancellation={settings.echoCancellation}
-    onEchoCancellationChange={echoCancellation => setSettings(current => ({ ...current, echoCancellation }))}
-    autoGainControl={settings.autoGainControl}
-    onAutoGainControlChange={autoGainControl => setSettings(current => ({ ...current, autoGainControl }))}
-  /></Suspense>;
+    if (page === 'settings') return <Suspense fallback={pageFallback}><SettingsPage
+      navigation={navigation}
+      onToast={setToast}
+      toast={toast}
+      displayName={settings.displayName}
+      onDisplayNameChange={displayName => setSettings(current => ({ ...current, displayName }))}
+      microphoneOn={settings.microphoneOn}
+      onMicrophoneChange={microphoneOn => setSettings(current => ({ ...current, microphoneOn }))}
+      cameraOn={settings.cameraOn}
+      onCameraChange={cameraOn => setSettings(current => ({ ...current, cameraOn }))}
+      noiseSuppression={settings.noiseSuppression}
+      onNoiseSuppressionChange={noiseSuppression => setSettings(current => ({ ...current, noiseSuppression }))}
+      echoCancellation={settings.echoCancellation}
+      onEchoCancellationChange={echoCancellation => setSettings(current => ({ ...current, echoCancellation }))}
+      autoGainControl={settings.autoGainControl}
+      onAutoGainControlChange={autoGainControl => setSettings(current => ({ ...current, autoGainControl }))}
+    /></Suspense>;
 
-  if (page === 'meeting' && meeting.title) return <Suspense fallback={meetingFallback}><MeetingPage
-    title={meeting.title}
-    roomCode={instantRoom?.code}
-    meetingLink={meetingLink}
-    startedAt={meeting.startedAt}
-    displayName={settings.displayName || auth.user?.username || 'You'}
-    onGoHome={finishMeeting}
-    micOn={meeting.micOn}
-    cameraOn={meeting.cameraOn}
-    localStream={meeting.localStream}
-    screenStream={meeting.screenStream}
-    shareActive={meeting.shareActive}
-    onToggleMic={toggleMic}
-    onToggleCamera={toggleCamera}
-    onShareScreen={meeting.toggleScreenShare}
-    handRaised={handRaised}
-    onToggleHand={() => instantRoom && setHandRaised(value => !value)}
-    realtime={realtime}
-    panel={panel}
-    onPanel={setPanel}
-    onCopyLink={copyMeetingLink}
-    linkCopied={linkCopied}
-    onShareLink={shareMeetingLink}
-    outcomes={meeting.outcomes}
-    onChangeOutcomeNotes={meeting.setNotes}
-    onAddDecision={meeting.addDecision}
-    onRemoveDecision={meeting.removeDecision}
-    onAddAction={meeting.addAction}
-    onToggleAction={meeting.toggleAction}
-    onRemoveAction={meeting.removeAction}
-    onCopyOutcomes={meeting.copyOutcomes}
-    onLeave={finishMeeting}
-    onEndForAll={endMeetingForAll}
-    readyDialogOpen={readyDialogOpen}
-    onCloseReadyDialog={() => setReadyDialogOpen(false)}
-    toast={toast}
-  /></Suspense>;
+    if (page === 'meeting' && meeting.title) return <Suspense fallback={meetingFallback}><MeetingPage
+      title={meeting.title}
+      roomCode={instantRoom?.code}
+      meetingLink={meetingLink}
+      startedAt={meeting.startedAt}
+      displayName={settings.displayName || auth.user?.username || 'You'}
+      onGoHome={() => navigate('meetings')}
+      micOn={meeting.micOn}
+      cameraOn={meeting.cameraOn}
+      localStream={meeting.localStream}
+      screenStream={meeting.screenStream}
+      shareActive={meeting.shareActive}
+      onToggleMic={toggleMic}
+      onToggleCamera={toggleCamera}
+      onShareScreen={meeting.toggleScreenShare}
+      handRaised={handRaised}
+      onToggleHand={() => instantRoom && setHandRaised(value => !value)}
+      realtime={realtime}
+      panel={panel}
+      onPanel={setPanel}
+      onCopyLink={copyMeetingLink}
+      linkCopied={linkCopied}
+      onShareLink={shareMeetingLink}
+      outcomes={meeting.outcomes}
+      onChangeOutcomeNotes={meeting.setNotes}
+      onAddDecision={meeting.addDecision}
+      onRemoveDecision={meeting.removeDecision}
+      onAddAction={meeting.addAction}
+      onToggleAction={meeting.toggleAction}
+      onRemoveAction={meeting.removeAction}
+      onCopyOutcomes={meeting.copyOutcomes}
+      onLeave={finishMeeting}
+      onEndForAll={endMeetingForAll}
+      readyDialogOpen={readyDialogOpen}
+      onCloseReadyDialog={() => setReadyDialogOpen(false)}
+      toast={toast}
+    /></Suspense>;
 
-  return <HomePage
-    navigation={navigation}
-    onStartMeeting={openMeeting}
-    onStartInstantMeeting={startInstantMeeting}
-    onJoinMeeting={joinInstantMeeting}
-    joinCode={joinCodeDraft}
-    onJoinCodeChange={setJoinCodeDraft}
-    instantBusy={rooms.busy}
-    meetingTitle={meetingTitleDraft}
-    onMeetingTitleChange={setMeetingTitleDraft}
-    accountError={auth.error}
-    toast={toast}
-  />;
+    return <HomePage
+      navigation={navigation}
+      onStartMeeting={openMeeting}
+      onStartInstantMeeting={startInstantMeeting}
+      onJoinMeeting={joinInstantMeeting}
+      joinCode={joinCodeDraft}
+      onJoinCodeChange={setJoinCodeDraft}
+      instantBusy={rooms.busy}
+      meetingTitle={meetingTitleDraft}
+      onMeetingTitleChange={setMeetingTitleDraft}
+      accountError={auth.error}
+      toast={toast}
+    />;
+  };
+
+  const showMiniCall = callOngoing && page !== 'meeting';
+  return <>
+    {renderPage()}
+    {showMiniCall && <MiniCall
+      title={meeting.title}
+      startedAt={meeting.startedAt}
+      remoteStreams={realtime.remoteStreams}
+      participants={realtime.participants}
+      localStream={meeting.localStream}
+      cameraOn={meeting.cameraOn}
+      micOn={meeting.micOn}
+      onToggleMic={toggleMic}
+      onReturn={() => navigate('meeting', { code: instantRoom.code })}
+      onLeave={finishMeeting}
+    />}
+  </>;
 }
 
 export default App;
