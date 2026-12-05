@@ -4,6 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/join/:code", "destination": "/index.html" },
     { "source": "/api/(.*)", "destination": "https://qenilo-api.onrender.com/api/$1" }
   ],
   "headers": [

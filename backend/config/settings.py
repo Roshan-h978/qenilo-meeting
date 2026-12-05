@@ -158,6 +158,7 @@ REST_FRAMEWORK = {
         "auth_refresh": os.getenv("AUTH_REFRESH_RATE", "60/min"),
         "auth_register": os.getenv("AUTH_REGISTER_RATE", "5/hour"),
         "auth_google": os.getenv("AUTH_GOOGLE_RATE", "10/min"),
+        "auth_guest": os.getenv("AUTH_GUEST_RATE", "10/hour"),
         "learning_study": os.getenv("LEARNING_STUDY_RATE", "120/min"),
         "learning_session_start": os.getenv("LEARNING_SESSION_START_RATE", "30/min"),
         "learning_content": os.getenv("LEARNING_CONTENT_RATE", "120/min"),
