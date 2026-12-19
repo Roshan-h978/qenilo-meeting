@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, openSocket } from '../lib/api.js';
+import { syncStreamTracks } from '../lib/rtcMedia.js';
 import { cameraCap, nextVideoBitrate, rateConnection, resolutionScaleFor, screenCap, steadyQuality, summarizeStats, tuneSender } from '../lib/callQuality.js';
 
 // How often each connection is measured and its video re-tuned.
@@ -53,6 +54,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
 
   const syncPeerTracks = peer => {
     const { localStream: camera, screenStream: screen } = mediaRef.current;
+    if (cameraOutRef.current) syncStreamTracks(cameraOutRef.current, camera?.getTracks() || []);
     const wanted = new Map();
     for (const track of camera?.getTracks() || []) if (track.readyState === 'live') wanted.set(track.id, { track, stream: cameraOutRef.current });
     for (const track of screen?.getTracks() || []) if (track.readyState === 'live') wanted.set(track.id, { track, stream: screen });
@@ -69,6 +71,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
 
   useEffect(() => {
     mediaRef.current = { localStream, screenStream };
+    if (cameraOutRef.current) syncStreamTracks(cameraOutRef.current, localStream?.getTracks() || []);
     for (const peer of peersRef.current.values()) syncPeerTracks(peer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localStream, screenStream]);
@@ -157,6 +160,8 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         qualityHistory: [],
         goodStreak: 0,
         bitrates: new Map(),
+        signalQueue: Promise.resolve(),
+        fallbackStream: null,
       };
       peerConnections.set(userId, peer);
 
@@ -164,7 +169,11 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         if (event.candidate) send({ type: 'ice_candidate', targetUserId: userId, payload: event.candidate.toJSON() });
       };
       connection.ontrack = event => {
-        const stream = event.streams[0] || new MediaStream([event.track]);
+        if (!event.streams[0]) {
+          peer.fallbackStream ||= new MediaStream();
+          if (!peer.fallbackStream.getTracks().some(track => track.id === event.track.id)) peer.fallbackStream.addTrack(event.track);
+        }
+        const stream = event.streams[0] || peer.fallbackStream;
         const refresh = () => {
           if (!stream.getTracks().length) {
             dropRemoteStream(stream.id);
@@ -277,9 +286,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
     };
 
     const handleSignal = async message => {
-      const isNewPeer = !peerConnections.has(message.fromUserId);
-      const answeringFirstOffer = isNewPeer && message.type === 'offer';
-      const peer = createPeer(message.fromUserId, { attachTracks: !answeringFirstOffer });
+      const peer = createPeer(message.fromUserId, { attachTracks: false });
       const connection = peer.connection;
       try {
         if (message.type === 'offer' || message.type === 'answer') {
@@ -291,8 +298,11 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           peer.isSettingRemoteAnswerPending = message.type === 'answer';
           await connection.setRemoteDescription(message.payload);
           peer.isSettingRemoteAnswerPending = false;
-          for (const candidate of peer.pendingCandidates.splice(0)) await connection.addIceCandidate(candidate);
-          if (answeringFirstOffer) syncPeerTracks(peer);
+          for (const candidate of peer.pendingCandidates.splice(0)) {
+            // A candidate from a superseded offer must not prevent sending the answer.
+            try { await connection.addIceCandidate(candidate); } catch { /* stale ICE generation */ }
+          }
+          if (message.type === 'offer') syncPeerTracks(peer);
 
           if (message.type === 'offer') {
             await connection.setLocalDescription();
@@ -312,6 +322,14 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           toast(`Could not connect to ${nameOf(message.fromUserId)}.`);
         }
       }
+    };
+
+    const queueSignal = message => {
+      const peer = createPeer(message.fromUserId, { attachTracks: false });
+      peer.signalQueue = peer.signalQueue.then(() => {
+        if (!disposed && peerConnections.get(message.fromUserId) === peer) return handleSignal(message);
+        return undefined;
+      }).catch(() => { updatePeerStatus(message.fromUserId, 'failed'); });
     };
 
     const finishWith = callback => {
@@ -362,7 +380,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         case 'offer':
         case 'answer':
         case 'ice_candidate':
-          handleSignal(message);
+          queueSignal(message);
           break;
         case 'chat_message':
           setMessages(current => [...current, message].slice(-200));

@@ -6,6 +6,7 @@ import { ChatPanel, HostPanel, InfoPanel, PeoplePanel } from '../components/Meet
 import useSpeakingDetector from '../hooks/useSpeakingDetector.js';
 import { formatElapsed } from '../hooks/useMeetingSession.js';
 import { REACTIONS } from '../hooks/useRealtimeRoom.js';
+import { cameraStreamFor } from '../lib/rtcMedia.js';
 
 /** The ticking clock re-renders only itself, not the whole meeting. */
 const MeetingTimer = memo(function MeetingTimer({ startedAt }) {
@@ -28,6 +29,21 @@ const StreamVideo = memo(function StreamVideo({ stream, version, muted, classNam
   return <video ref={videoRef} className={className} autoPlay muted={muted} playsInline aria-label={label}/>;
 });
 
+function RemoteAudio({ stream, version, name }) {
+  const ref = useRef(null);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const audio = ref.current;
+    if (!audio) return;
+    audio.srcObject = stream;
+    audio.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+    return () => { audio.srcObject = null; };
+  }, [stream, version]);
+  return <><audio ref={ref} autoPlay/>{blocked && <button className="mt-secondary" type="button" onClick={() => {
+    ref.current?.play().then(() => setBlocked(false)).catch(() => {});
+  }}>Enable audio for {name || 'participant'}</button>}</>;
+}
+
 const QUALITY_TEXT = { good: 'Good connection', fair: 'Unstable connection', poor: 'Weak connection — video lowered to keep the voice clear' };
 
 /** Three bars like a phone's signal, shown only when a connection isn't good. */
@@ -40,7 +56,7 @@ const VideoTile = memo(function VideoTile({ name, stream, version, isLocal, isSc
   const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
   return <div className={`mt-tile ${isScreen ? 'is-screen' : ''} ${speaking ? 'is-speaking' : ''} ${handRaised ? 'has-hand' : ''}`}>
     {/* Remote videos stay mounted while the camera is off, because they also play that person's voice. */}
-    {stream && <StreamVideo stream={stream} version={version} muted={isLocal} label={isScreen ? `${name} is presenting` : `${name}'s camera`}
+    {stream && <StreamVideo stream={stream} version={version} muted label={isScreen ? `${name} is presenting` : `${name}'s camera`}
       className={`mt-video ${isScreen ? 'is-contain' : ''} ${isLocal && !isScreen ? 'is-mirrored' : ''} ${showVideo ? '' : 'is-hidden'}`}/>}
     {!showVideo && <div className="mt-avatar-wrap"><span className="mt-avatar">{initial}</span></div>}
     <div className="mt-tile-label">
@@ -127,7 +143,7 @@ export default function MeetingPage({
     for (const person of remotePeople) {
       const state = peerStates[person.userId] || {};
       const streams = remoteStreams.filter(item => item.userId === person.userId);
-      const camera = streams.find(item => item.streamId === state.cameraStreamId) || streams.find(item => item.streamId !== state.screenStreamId);
+      const camera = cameraStreamFor(streams, state);
       const hasVideo = Boolean(camera?.stream.getVideoTracks().some(track => track.readyState === 'live' && !track.muted));
       people.push({
         key: `user-${person.userId}`, userId: person.userId, name: person.username || 'Participant', stream: camera?.stream, version: camera?.version,
@@ -171,6 +187,8 @@ export default function MeetingPage({
 
     <main className={`mt-content ${panel ? 'with-panel' : ''}`}>
       <section className={`mt-stage ${presenting ? 'is-presenting' : ''}`} aria-label="Meeting video">
+        {remoteStreams.filter(item => item.stream.getAudioTracks().length).map(item => <RemoteAudio key={`${item.userId}-${item.streamId}`}
+          stream={item.stream} version={item.version} name={remotePeople.find(person => person.userId === item.userId)?.username}/>)}
         {presenting && <div className="mt-screens">{tiles.screens.map(({ key, ...tile }) => <VideoTile key={key} {...tile}/>)}</div>}
         <div className={`mt-grid count-${Math.min(peopleCount, 9)}`}>{tiles.people.map(renderPersonTile)}</div>
         {!remotePeople.length && roomCode && !presenting && !linkCopied && <div className="mt-alone">
