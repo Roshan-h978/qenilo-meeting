@@ -192,6 +192,7 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
   const [notesTab, setNotesTab] = useState('notes');
   const [lessonEnded, setLessonEnded] = useState(false);
   const [confirmFinish, setConfirmFinish] = useState(false);
+  const [nextLessonId, setNextLessonId] = useState(null);
   const [syncError, setSyncError] = useState('');
 
   const detector = useEngagementDetector(cameraOn && (phase === 'calibrating' || phase === 'studying') ? cameraAttempt + 1 : 0);
@@ -444,13 +445,23 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
     setPhase('finishing');
     setCameraOn(false);
     if (preview) {
-      navigate('course', { courseId: lesson.courseId });
+      if (nextLessonId) navigate('study', { lessonId: nextLessonId });
+      else navigate('course', { courseId: lesson.courseId });
       return;
     }
     const ended = await endSession();
-    if (ended) navigate('summary', { sessionId: ended.sessionId });
+    if (nextLessonId) navigate('study', { lessonId: nextLessonId });
+    else if (ended) navigate('summary', { sessionId: ended.sessionId });
     else navigate('course', { courseId: lesson.courseId });
   };
+
+  const openLesson = id => {
+    if (phase === 'studying' || phase === 'calibrating') {
+      setNextLessonId(id);
+      setConfirmFinish(true);
+    } else navigate('study', { lessonId: id });
+  };
+  const cancelFinish = () => { setConfirmFinish(false); setNextLessonId(null); };
 
   if (loading && !lesson) return <LearningShell navigation={navigation} activePage="learn" toast={toast}><Loading/></LearningShell>;
   if (error || !lesson) return <LearningShell navigation={navigation} activePage="learn" toast={toast}><ErrorNotice message={error || 'Lesson not found.'} onRetry={reload}/></LearningShell>;
@@ -491,8 +502,8 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
           <div className="study-notes-body" role="tabpanel">{(notesTab === 'simple' ? lesson.simplifiedNotes : lesson.notes) || <p className="muted">No notes for this lesson.</p>}</div>
         </section>
         <nav className="study-lesson-nav" aria-label="Other lessons">
-          {lesson.previousLessonId ? <button className="learn-link" type="button" onClick={() => navigate('study', { lessonId: lesson.previousLessonId })}><Icon name="back" size={15}/>Previous lesson</button> : <span/>}
-          {lesson.nextLessonId && <button className="learn-link" type="button" onClick={() => navigate('study', { lessonId: lesson.nextLessonId })}>Next lesson<Icon name="forward" size={15}/></button>}
+          {lesson.previousLessonId ? <button className="learn-link" type="button" onClick={() => openLesson(lesson.previousLessonId)}><Icon name="back" size={15}/>Previous lesson</button> : <span/>}
+          {lesson.nextLessonId && <button className="learn-link" type="button" onClick={() => openLesson(lesson.nextLessonId)}>Next lesson<Icon name="forward" size={15}/></button>}
         </nav>
       </div>
       <div className="study-side">
@@ -502,9 +513,9 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
         <AskTeacherPanel lessonId={lessonId} getVideoSeconds={() => videoRef.current?.currentTime ?? null} onToast={onToast}/>
       </div>
     </div>}
-    {confirmFinish && <Modal title="Finish this lesson?" onClose={() => setConfirmFinish(false)}>
-      <p>{preview ? 'Leave the preview and return to the course.' : 'Your focus summary for this lesson will be ready straight away.'}</p>
-      <div className="intervention-actions"><button className="learn-button is-primary" type="button" onClick={finish}>Finish lesson</button><button className="learn-button is-quiet" type="button" onClick={() => setConfirmFinish(false)}>Keep studying</button></div>
+    {confirmFinish && <Modal title="Finish this lesson?" onClose={cancelFinish}>
+      <p>{nextLessonId ? 'Finish this lesson before opening the other lesson.' : preview ? 'Leave the preview and return to the course.' : 'Your focus summary for this lesson will be ready straight away.'}</p>
+      <div className="intervention-actions"><button className="learn-button is-primary" type="button" onClick={finish}>Finish lesson</button><button className="learn-button is-quiet" type="button" onClick={cancelFinish}>Keep studying</button></div>
     </Modal>}
   </LearningShell>;
 }

@@ -299,6 +299,18 @@ function App() {
   };
 
   const openSignIn = () => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); auth.clearError(); setPage('sign-in'); };
+  const signOutAndNavigate = async destination => {
+    if (instantRoom) await rooms.leaveRoom(instantRoom.code);
+    if (meeting.title) meeting.finish();
+    setInstantRoom(null);
+    setPanel(null);
+    setHandRaised(false);
+    setReadyDialogOpen(false);
+    if (await auth.signOut()) {
+      if (destination === 'sign-in') openSignIn();
+      else setPage('home');
+    }
+  };
   const role = auth.user?.role;
   // Everyone who is signed in can teach their own courses; the role only picks the default start page.
   const teaches = Boolean(auth.user);
@@ -343,7 +355,8 @@ function App() {
     onOpenCalendar: () => setPage('calendar'),
     onOpenSettings: () => setPage('settings'),
     onOpenSignIn: openSignIn,
-    onSignOut: async () => { if (await auth.signOut()) setPage('home'); },
+    onSwitchAccount: () => signOutAndNavigate('sign-in'),
+    onSignOut: () => signOutAndNavigate('home'),
     signingOut: auth.busy,
     username: auth.user?.username,
     role,

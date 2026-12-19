@@ -9,7 +9,7 @@ const PROFILE_PAGES = new Set(['learn', 'teach', 'progress', 'inbox', 'settings'
  * The top bar keeps three destinations (Meetings, Recent, Calendar) and the profile menu. Learning,
  * teaching, progress, the teacher inbox and settings live inside the profile menu.
  */
-export default function PageHeader({ sectionLinks, onHome, activePage, upcomingCount = 0, inboxCount = 0, username, role, onOpenLearn, onOpenProgress, onOpenTeach, onOpenInbox, onOpenMeetings, onOpenRecent, onOpenCalendar, onOpenSettings, onOpenSignIn, onSignOut, signingOut }) {
+export default function PageHeader({ sectionLinks, onHome, activePage, upcomingCount = 0, inboxCount = 0, username, role, onOpenLearn, onOpenProgress, onOpenTeach, onOpenInbox, onOpenMeetings, onOpenRecent, onOpenCalendar, onOpenSettings, onOpenSignIn, onSwitchAccount, onSignOut, signingOut }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef(null);
   const links = [
@@ -65,7 +65,7 @@ export default function PageHeader({ sectionLinks, onHome, activePage, upcomingC
               <Icon name={item.icon} size={17}/><span>{item.label}</span>{item.count > 0 && <span className="nav-count">{item.count}</span>}
             </button>)}
             <div className="nav-profile-divider" role="separator"/>
-            <button className="nav-profile-item" type="button" onClick={() => choose({ onClick: onOpenSignIn })}><Icon name="user" size={17}/><span>Switch account</span></button>
+            <button className="nav-profile-item" type="button" disabled={signingOut} onClick={() => choose({ onClick: onSwitchAccount })}><Icon name="user" size={17}/><span>Switch account</span></button>
             <button className="nav-profile-item is-danger" type="button" onClick={onSignOut} disabled={signingOut}><Icon name="hangUp" size={17}/><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button>
           </div>}
         </div> : <button className="nav-signin" type="button" onClick={() => onOpenSignIn()}>Sign in</button>}</div>
