@@ -15,6 +15,7 @@ import LandingPage from './learning/LandingPage.jsx';
 import { Loading } from './learning/ui.jsx';
 import MiniCall from './components/MiniCall.jsx';
 import LeftPage from './pages/LeftPage.jsx';
+import { parseMeetingCode } from './lib/meetingCode.js';
 
 // Meeting pages load on demand; the join screen preloads the call screen while you check your camera.
 const loadMeetingPage = () => import('./pages/MeetingPage.jsx');
@@ -38,14 +39,6 @@ const TeachPage = lazy(() => import('./learning/TeachPage.jsx'));
 
 const meetingFallback = <div className="meeting-shell mt-shell" aria-busy="true"/>;
 const pageFallback = <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading/></div></main></div>;
-
-/** Accepts a meeting code typed any way (abcd-efgh-ijkl, spaces) or a whole pasted invite link. */
-export function parseMeetingCode(value) {
-  const text = (value || '').trim();
-  const fromLink = text.match(/(?:join|meeting)\/([A-Za-z0-9]{12})/);
-  const code = (fromLink ? fromLink[1] : text.replace(/[\s-]/g, '')).toUpperCase();
-  return /^[A-Z0-9]{12}$/.test(code) ? code : '';
-}
 
 // A plain address (no #) survives WhatsApp, Messenger and other apps, and gets a proper link preview.
 const meetingLinkFor = code => `${window.location.origin}/join/${code.toLowerCase()}`;

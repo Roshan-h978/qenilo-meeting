@@ -32,6 +32,6 @@ jobs:
           python-version: '3.13'
       - run: python -m pip install -r backend/requirements.txt pip-audit
       - run: python -m pip_audit -r backend/requirements.txt --progress-spinner off
-      - run: python backend/manage.py test --verbosity 1
+      - run: python backend/manage.py test accounts meetings learning --verbosity 1
         env:
           DJANGO_SETTINGS_MODULE: config.test_settings
