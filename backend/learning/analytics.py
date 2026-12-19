@@ -114,6 +114,7 @@ def lesson_analytics(lesson):
         "sessionCount": sessions.count(),
         "studentCount": len(students),
         "studySeconds": len(samples),
+        "measuredSeconds": sum(count for state, count in counter.items() if state != EngagementState.CAMERA_OFF),
         "attention": overall,
         "states": state_shares(counter),
         "timeline": buckets,

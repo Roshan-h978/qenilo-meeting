@@ -227,6 +227,12 @@ class VideoTests(LearningFixture):
 
 
 class StudySessionTests(LearningFixture):
+    def test_camera_off_session_rejects_engagement_estimates(self):
+        session_id = self.start(camera=False)
+        path = f"/api/learning/sessions/{session_id}/samples/"
+        self.assertEqual(self.student_api.post(path, {"samples": [{"offset": 0, "video": 0, "state": "engaged", "score": 1}]}).status_code, 400)
+        self.assertEqual(self.student_api.post(path, {"samples": [{"offset": 0, "video": 0, "state": "camera_off"}]}).status_code, 201)
+
     def test_session_requires_enrolment_and_consent_for_camera(self):
         response = self.student_api.post("/api/learning/sessions/", {"lesson": self.lesson.pk, "camera_used": False, "consent_given": False})
         self.assertEqual(response.status_code, 404)
@@ -323,6 +329,17 @@ class StudySessionTests(LearningFixture):
 
 
 class AnalyticsTests(LearningFixture):
+    def test_live_broadcast_failure_does_not_lose_study_writes(self):
+        with patch("learning.live.get_channel_layer", side_effect=RuntimeError("offline")):
+            with self.assertLogs("learning.live", level="ERROR"):
+                session_id = self.start()
+                response = self.student_api.post(f"/api/learning/sessions/{session_id}/samples/", {
+                    "samples": [{"offset": 0, "video": 2, "state": "engaged", "score": 0.9}],
+                })
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(EngagementSample.objects.filter(session_id=session_id).count(), 1)
+                self.assertEqual(self.student_api.post(f"/api/learning/sessions/{session_id}/end/").status_code, 200)
+
     def test_lesson_analytics_finds_drop_points_and_is_instructor_only(self):
         session_id = self.start()
         samples = [{"offset": i, "video": i, "state": "engaged" if i < 20 else "disengaged"} for i in range(30)]
@@ -331,6 +348,7 @@ class AnalyticsTests(LearningFixture):
         data = self.teacher_api.get(f"/api/learning/lessons/{self.lesson.pk}/analytics/").json()["analytics"]
         self.assertEqual(data["studentCount"], 1)
         self.assertEqual(data["studySeconds"], 30)
+        self.assertEqual(data["measuredSeconds"], 30)
         self.assertEqual([bucket["start"] for bucket in data["timeline"]], [0, 10, 20])
         self.assertEqual(data["dropPoints"][0]["start"], 20)
         self.assertEqual(data["students"][0]["username"], "student")

@@ -1,5 +1,6 @@
 """Live class view: pushes each student's latest engagement state to the course instructor."""
 from datetime import timedelta
+import logging
 from types import SimpleNamespace
 
 from asgiref.sync import async_to_sync
@@ -10,6 +11,7 @@ from django.db.models import OuterRef, Subquery
 from learning.models import Course, EngagementSample, StudySession
 
 ACTIVE_WINDOW = timedelta(minutes=2)
+logger = logging.getLogger(__name__)
 
 
 def course_group(course_id):
@@ -48,6 +50,10 @@ def active_sessions(course_id):
 
 
 def broadcast(course_id, event):
-    layer = get_channel_layer()
-    if layer is not None:
-        async_to_sync(layer.group_send)(course_group(course_id), {"type": "live.event", "event": event})
+    try:
+        layer = get_channel_layer()
+        if layer is not None:
+            async_to_sync(layer.group_send)(course_group(course_id), {"type": "live.event", "event": event})
+    except Exception:
+        # A live dashboard outage must not turn a successful study write into a failed request.
+        logger.exception("Could not broadcast live engagement for course %s", course_id)

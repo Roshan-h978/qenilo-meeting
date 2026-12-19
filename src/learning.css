@@ -376,6 +376,10 @@
 .live-card.is-disengaged, .live-card.is-face_not_visible, .live-card.is-tab_away { border-color: #f5b5b5; }
 .live-card small { color: var(--learn-muted); font-size: 12px; }
 .live-card-head { display: flex; align-items: center; gap: 10px; }
+.live-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 18px; }
+.live-filter-row label { display: flex; align-items: center; gap: 8px; color: var(--q-ink-2); font-size: 14px; }
+.live-filter-row select { max-width: 100%; padding: 8px 12px; border: 1px solid var(--learn-line); border-radius: 10px; background: var(--learn-panel); color: var(--q-ink); font: inherit; }
+.live-filter-row > strong { margin-left: auto; color: var(--learn-muted); font-size: 13px; }
 
 /* ---------- Registration role ---------- */
 .role-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 4px; padding: 0; border: 0; }

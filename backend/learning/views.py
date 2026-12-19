@@ -343,6 +343,8 @@ def session_samples(request, session_id):
     serializer = SampleBatchSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     samples = serializer.validated_data["samples"]
+    if not session.camera_used and any(item["state"] != "camera_off" or item.get("score") is not None for item in samples):
+        raise ValidationError("Camera-based engagement requires a session with camera consent.")
     if session.samples.count() + len(samples) > MAX_SAMPLES_PER_SESSION:
         raise ValidationError("This study session has reached its time limit. Finish it and start a new one.")
     created = EngagementSample.objects.bulk_create([

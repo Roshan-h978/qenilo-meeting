@@ -24,7 +24,7 @@ function SetupPanel({ lesson, preview, onStart, starting, error }) {
       <p>QENILO can use your webcam to notice when your focus drifts and offer help, such as a quick question, a simpler explanation, a rewind or a break.</p>
       <ul className="consent-points">
         <li><Icon name="check" size={16}/><span>Your video is analysed <strong>only on this device</strong>. It is never recorded, uploaded or stored.</span></li>
-        <li><Icon name="check" size={16}/><span>{preview ? 'Preview results are not saved.' : 'Attention states, scores, lesson timestamps and calibration values can be saved. Your course instructor can view attention reports.'}</span></li>
+        <li><Icon name="check" size={16}/><span>{preview ? 'Preview results are not saved.' : 'Attention states, scores, lesson timestamps and calibration values can be saved. Your course instructor can see your name and live engagement state, and review lesson reports.'}</span></li>
         <li><Icon name="check" size={16}/><span>The scores describe attention behaviour — head direction, gaze and eye closure — not your emotions.</span></li>
         <li><Icon name="check" size={16}/><span>You can turn the camera off at any time, and export or delete your data in Settings.</span></li>
       </ul>
@@ -147,7 +147,7 @@ function FocusPanel({ live, detector, cameraOn, canUseCamera, onToggleCamera, pr
     {live.score != null && <div className="focus-meter" aria-label={`Attention ${percent(live.score)}`}><span style={{ width: `${live.score * 100}%` }}/></div>}
     <p className="focus-note">{cameraOn
       ? detector.status === 'ready' ? 'Analysed on this device. No video is sent or saved.' : detector.status === 'error' ? detector.error : 'Starting the camera…'
-      : 'Camera is off. Focus support uses only whether this tab is open.'}</p>
+      : 'Camera is off. No camera-based engagement estimates are collected.'}</p>
     {cameraOn && detector.status === 'ready' && <p className="focus-note" role="status">
       {detector.classifierName === 'rules-v1' ? 'Detector: rule-based estimate' : `Detector: ${detector.classifierName}`}
       {detector.fps > 0 ? ` · ${detector.fps} frames/s` : ''}

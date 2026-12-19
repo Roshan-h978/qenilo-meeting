@@ -31,11 +31,14 @@ export class EngagementTracker {
     let state;
     let score = null;
     let cause = null;
-    if (tabHidden) {
+    if (!cameraOn) {
+      state = CAMERA_OFF;
+      this.smoothed = null;
+    } else if (tabHidden) {
       state = TAB_AWAY;
       score = 0;
       cause = 'tab';
-    } else if (!cameraOn || !prediction) {
+    } else if (!prediction) {
       state = CAMERA_OFF;
       this.smoothed = null;
     } else if (prediction.state === NO_FACE) {

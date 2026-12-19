@@ -78,6 +78,7 @@ test('tracker smooths scores and measures how long focus has been lost', () => {
   tracker.update(9, { cameraOn: false, tabHidden: false, prediction: null });
   assert.equal(tracker.state, 'camera_off');
   assert.equal(tracker.inattentiveFor(9), 0);
+  assert.equal(tracker.update(10, { cameraOn: false, tabHidden: true, prediction: null }).state, 'camera_off');
 });
 
 function trackerIn(state, since, cause = null) {

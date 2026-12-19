@@ -24,16 +24,20 @@ export default function LessonAnalyticsPage({ lessonId, navigation, navigate, to
         backLabel={lesson.data?.lesson.courseTitle ?? 'Course'}
         eyebrow="Lesson analytics"
         title={analytics.lessonTitle}
-        description="Class-level engagement from students who studied with focus support. Use the drop points to find parts of the video to shorten, split or explain differently."
-        actions={<button className="learn-button" type="button" onClick={reload}>Refresh</button>}
+        description="Estimated engagement from students who used focus support. Use the drop points to identify parts of the lesson that may need clarification."
+        actions={<>
+          {courseId && <button className="learn-button" type="button" onClick={() => navigate('live-class', { courseId })}>Live class view</button>}
+          <button className="learn-button" type="button" onClick={reload}>Refresh</button>
+        </>}
       />
       {analytics.sessionCount === 0 ? <EmptyState icon="chart" title="No study sessions yet">Analytics appear once enrolled students study this lesson.</EmptyState> : <>
         <div className="stat-row">
           <Stat label="Students" value={analytics.studentCount} hint={`${analytics.sessionCount} session${analytics.sessionCount === 1 ? '' : 's'}`}/>
           <Stat label="Study time" value={duration(analytics.studySeconds)}/>
-          <Stat label="Average attention" value={percent(analytics.attention)}/>
+          <Stat label="Estimated attention" value={percent(analytics.attention)} hint={`${duration(analytics.measuredSeconds ?? 0)} of measured time`}/>
           <Stat label="Self-rated focus" value={analytics.selfReport.average ? `${analytics.selfReport.average} / 5` : '—'} hint={`${analytics.selfReport.count} check-in${analytics.selfReport.count === 1 ? '' : 's'}`}/>
         </div>
+        <p className="progress-note">Estimates use observable cues such as head direction and eye closure. They can be inaccurate and should be reviewed alongside student feedback.</p>
         <div className="learn-panel"><AttentionChart buckets={analytics.timeline} dropPoints={analytics.dropPoints} title="Class attention across the video"/></div>
         <div className="analytics-columns">
           <div className="learn-panel">
