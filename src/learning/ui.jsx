@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import PageHeader from '../components/PageHeader.jsx';
-import { api, responseCache } from '../lib/api.js';
+import { loadResource, responseCache } from '../lib/api.js';
 
 // Engagement states use the status palette with a text label beside every colour mark.
 export const STATES = [
@@ -50,12 +50,12 @@ export function useApiData(path) {
   // Show the last copy of this page's data at once (if there is one) while a fresh copy loads.
   const [state, setState] = useState(() => ({ path, data: path ? responseCache.get(path) ?? null : null, error: '', loading: Boolean(path) }));
   const generation = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = true) => {
     if (!path) return;
     const request = ++generation.current;
     setState(current => ({ path, data: current.path === path ? current.data : responseCache.get(path) ?? null, loading: true, error: '' }));
     try {
-      const data = await api(path);
+      const data = await loadResource(path, { force: force !== false });
       if (generation.current !== request) return;
       responseCache.set(path, data);
       setState({ path, data, error: '', loading: false });
@@ -66,7 +66,7 @@ export function useApiData(path) {
     }
   }, [path]);
   useEffect(() => {
-    load();
+    load(false);
     return () => { generation.current += 1; };
   }, [load]);
   const setData = useCallback(data => {

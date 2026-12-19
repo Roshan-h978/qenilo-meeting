@@ -58,12 +58,40 @@ function rememberTokens(data) {
  * the background, so moving between pages no longer waits for the network. Cleared on sign-out.
  */
 export const responseCache = new Map();
+const resourceTimes = new Map();
+const resourceRequests = new Map();
+const RESOURCE_FRESH_MS = 15000;
+let resourceRevision = 0;
+
+/** Share page reads with prefetches and reuse very recent responses. */
+export function loadResource(path, { force = false } = {}) {
+  if (!force && responseCache.has(path) && Date.now() - (resourceTimes.get(path) ?? 0) < RESOURCE_FRESH_MS) {
+    return Promise.resolve(responseCache.get(path));
+  }
+  if (!force && resourceRequests.has(path)) return resourceRequests.get(path);
+  const generation = sessionGeneration;
+  const revision = resourceRevision;
+  const request = api(path).then(data => {
+    if (generation !== sessionGeneration) throw new ApiError('Your session has ended.', 401);
+    if (resourceRequests.get(path) === request && revision === resourceRevision) {
+      responseCache.set(path, data);
+      resourceTimes.set(path, Date.now());
+    }
+    return data;
+  }).finally(() => {
+    if (resourceRequests.get(path) === request) resourceRequests.delete(path);
+  });
+  resourceRequests.set(path, request);
+  return request;
+}
 
 export function forgetTokens() {
   sessionGeneration += 1;
   accessToken = null;
   accessExpiresAt = 0;
   responseCache.clear();
+  resourceTimes.clear();
+  resourceRequests.clear();
   setSessionHint(false);
 }
 
@@ -161,6 +189,12 @@ export async function api(path, { method = 'GET', body, keepalive = false } = {}
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
     throw errorFrom(response, data);
+  }
+  // A write can change lists and detail pages already cached elsewhere.
+  if (method !== 'GET' && method !== 'HEAD') {
+    resourceRevision += 1;
+    resourceTimes.clear();
+    resourceRequests.clear();
   }
   return data || {};
 }

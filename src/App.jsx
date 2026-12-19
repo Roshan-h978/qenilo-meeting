@@ -1,5 +1,4 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
-import HomePage from './pages/HomePage.jsx';
 import useCalendar, { toLocalDateTime } from './hooks/useCalendar.js';
 import useMeetingSession from './hooks/useMeetingSession.js';
 import useSettings from './hooks/useSettings.js';
@@ -7,17 +6,17 @@ import useToast from './hooks/useToast.js';
 import useAuth from './hooks/useAuth.js';
 import useRooms from './hooks/useRooms.js';
 import useRealtimeRoom from './hooks/useRealtimeRoom.js';
-import SignInPage from './pages/SignInPage.jsx';
-import RegisterPage from './pages/RegisterPage.jsx';
 import useHashRoute from './hooks/useHashRoute.js';
-import { api } from './lib/api.js';
-import LandingPage from './learning/LandingPage.jsx';
+import { api, loadResource } from './lib/api.js';
 import { Loading } from './learning/ui.jsx';
 import MiniCall from './components/MiniCall.jsx';
-import LeftPage from './pages/LeftPage.jsx';
 import { parseMeetingCode } from './lib/meetingCode.js';
 
 // Meeting pages load on demand; the join screen preloads the call screen while you check your camera.
+const HomePage = lazy(() => import('./pages/HomePage.jsx'));
+const SignInPage = lazy(() => import('./pages/SignInPage.jsx'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage.jsx'));
+const LeftPage = lazy(() => import('./pages/LeftPage.jsx'));
 const loadMeetingPage = () => import('./pages/MeetingPage.jsx');
 const MeetingPage = lazy(loadMeetingPage);
 const JoinPage = lazy(() => import('./pages/JoinPage.jsx').then(module => { loadMeetingPage(); return module; }));
@@ -67,6 +66,22 @@ function App() {
   const [inboxCount, setInboxCount] = useState(0);
   const isGuest = auth.user?.role === 'guest';
   const signedInUser = isGuest ? null : auth.user?.id ?? auth.user?.username;
+  const accountRole = auth.user?.role;
+  useEffect(() => {
+    if (!signedInUser || auth.loading) return undefined;
+    const warmPages = () => {
+      const paths = accountRole === 'instructor' || accountRole === 'admin'
+        ? ['/api/learning/courses/?scope=teaching']
+        : ['/api/learning/courses/', '/api/learning/sessions/mine/'];
+      for (const path of paths) loadResource(path).catch(() => {});
+    };
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(warmPages, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(warmPages, 250);
+    return () => window.clearTimeout(id);
+  }, [signedInUser, accountRole, auth.loading]);
   useEffect(() => {
     if (!signedInUser) { setInboxCount(0); return undefined; }
     let cancelled = false;
@@ -366,15 +381,16 @@ function App() {
 
   // The page itself; an ongoing call also shows as a floating mini window on every page but its own.
   const renderPage = () => {
-    if (auth.loading && (learningPages.has(page) || page === 'home' || page === 'join' || page === 'meeting')) {
+    // The public landing page can render while an existing session is restored.
+    if (auth.loading && (learningPages.has(page) || page === 'join' || page === 'meeting')) {
       return <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading label="Opening QENILO…"/></div></main></div>;
     }
 
-    if (page === 'left') return <LeftPage
+    if (page === 'left') return <Suspense fallback={meetingFallback}><LeftPage
       title={leftMeetingTitle}
       onRejoin={() => navigate('join', { code: route.params.code.toUpperCase() })}
       onHome={() => navigate('meetings')}
-    />;
+    /></Suspense>;
 
     if (page === 'join') return <Suspense fallback={meetingFallback}><JoinPage
       key={route.params.code}
@@ -413,10 +429,10 @@ function App() {
         busy: auth.busy,
         onRetry: auth.refreshSession,
       };
-      return <SignInPage {...authProps} onSignIn={finishSignIn} onGoogleSignIn={finishGoogleSignIn} googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID} onRegister={() => { auth.clearError(); setPage('register'); }} onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }} />;
+      return <Suspense fallback={pageFallback}><SignInPage {...authProps} onSignIn={finishSignIn} onGoogleSignIn={finishGoogleSignIn} googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID} onRegister={() => { auth.clearError(); setPage('register'); }} onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }} /></Suspense>;
     }
 
-    if (page === 'register') return <RegisterPage
+    if (page === 'register') return <Suspense fallback={pageFallback}><RegisterPage
       error={auth.error}
       connectionError={auth.connectionError}
       busy={auth.busy}
@@ -426,7 +442,7 @@ function App() {
       googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
       onSignIn={() => { auth.clearError(); setPage('sign-in'); }}
       onClose={() => { setPendingInstantMeeting(false); setPendingJoinCode(''); setPendingMeetingTitle(''); setReturnTo(null); setPage('home'); }}
-    />;
+    /></Suspense>;
 
     if (page === 'calendar') return <Suspense fallback={pageFallback}><CalendarPage
       navigation={navigation}
@@ -509,7 +525,7 @@ function App() {
       toast={toast}
     /></Suspense>;
 
-    return <HomePage
+    return <Suspense fallback={pageFallback}><HomePage
       navigation={navigation}
       onStartMeeting={openMeeting}
       onStartInstantMeeting={startInstantMeeting}
@@ -521,7 +537,7 @@ function App() {
       onMeetingTitleChange={setMeetingTitleDraft}
       accountError={auth.error}
       toast={toast}
-    />;
+    /></Suspense>;
   };
 
   const showMiniCall = callOngoing && page !== 'meeting';
