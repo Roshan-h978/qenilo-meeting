@@ -138,6 +138,13 @@ The browser loads the ONNX model automatically with ONNX Runtime Web; the detect
 
 ## Current limits
 
+Run `npm run check:live` to check the public Vercel proxy and Render API
+without sending credentials. The check expects the health endpoint to respond
+successfully and protected learning routes to reject anonymous requests with
+401 or 403. A 404 can indicate an outdated deployment. Pass a different base URL
+after `--` to check another environment. This check cannot verify signed-in
+workflows, camera access, or calls between two devices.
+
 Meeting rooms connect browser peers using WebRTC through authenticated Django Channels signaling. The interface supports room codes, live participant presence, peer audio/video, screen share tracks, and live chat. Connectivity falls back across two public STUN servers and supports an optional TURN relay with short-lived credentials, automatic ICE recovery, and signaling reconnection. A TURN server must be provisioned and configured for relay connectivity on restrictive networks. Chat is live only and is not saved. Schedules, meeting history, settings, and outcomes remain browser-local; reminders are not sent. Production multi-process signaling requires `REDIS_URL` to point to a running Redis service.
 
 The planned production architecture is React with Django REST Framework, Django Channels, WebRTC or a media server such as LiveKit, and PostgreSQL.
