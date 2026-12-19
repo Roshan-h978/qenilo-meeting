@@ -35,6 +35,7 @@ const LiveClassPage = lazy(() => import('./learning/LiveClassPage.jsx'));
 const StudyPage = lazy(() => import('./learning/StudyPage.jsx'));
 const SummaryPage = lazy(() => import('./learning/SummaryPage.jsx'));
 const TeachPage = lazy(() => import('./learning/TeachPage.jsx'));
+const LandingPage = lazy(() => import('./learning/LandingPage.jsx'));
 
 const meetingFallback = <div className="meeting-shell mt-shell" aria-busy="true"/>;
 const pageFallback = <div className="app-shell"><main className="dashboard-main"><div className="learn-content"><Loading/></div></main></div>;
@@ -422,7 +423,7 @@ function App() {
     if (page === 'course-editor' && teaches) return <Suspense fallback={pageFallback}><CourseEditorPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
     if (page === 'live-class' && teaches) return <Suspense fallback={pageFallback}><LiveClassPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
     if (page === 'lesson-analytics' && teaches) return <Suspense fallback={pageFallback}><LessonAnalyticsPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
-    if (page === 'home') return <LandingPage navigation={navigation} onSignIn={openSignIn} onRegister={() => { auth.clearError(); setPage('register'); }}/>;
+    if (page === 'home') return <Suspense fallback={pageFallback}><LandingPage navigation={navigation} onSignIn={openSignIn} onRegister={() => { auth.clearError(); setPage('register'); }}/></Suspense>;
 
     if (page === 'sign-in') {
       const authProps = {

@@ -1,0 +1,213 @@
+// Local-only browser tests. No production credentials, recordings, or uploads.
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium, expect } from '@playwright/test';
+import { createServer } from 'vite';
+
+const root = process.cwd();
+const directory = mkdtempSync(join(tmpdir(), 'qenilo-e2e-'));
+const python = process.env.QENILO_TEST_PYTHON || [
+  resolve('backend/.venv/Scripts/python.exe'), resolve('backend/.venv/bin/python'),
+].find(existsSync) || 'python';
+const env = {
+  ...process.env,
+  PYTHONPATH: [join(root, 'backend'), process.env.PYTHONPATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':'),
+  DJANGO_SETTINGS_MODULE: 'config.e2e_settings',
+  QENILO_E2E_DB: join(directory, 'test.sqlite3'),
+  DJANGO_DEBUG: 'true',
+  DJANGO_SECRET_KEY: randomBytes(48).toString('hex'),
+  JWT_SIGNING_KEY: randomBytes(48).toString('hex'),
+};
+const origin = 'http://127.0.0.1:15174';
+let backend, vite, browser;
+let failures = 0;
+
+function runPython(args, cwd = join(root, 'backend')) {
+  const result = spawnSync(python, args, { cwd, env, encoding: 'utf8', windowsHide: true });
+  if (result.status !== 0) throw new Error(result.stderr || result.stdout || result.error?.message || 'Python failed');
+}
+
+async function login(context, username) {
+  await context.grantPermissions(['camera', 'microphone'], { origin });
+  await context.route('**/api/rooms/ice-config/', route => route.fulfill({
+    json: { iceServers: [{ urls: 'stun:127.0.0.1:9' }], turnEnabled: false },
+  }));
+  const page = await context.newPage();
+  await page.goto(origin + '/#/sign-in');
+  await page.getByLabel('Username or email').fill(username);
+  await page.getByLabel('Password', { exact: true }).fill('Local-browser-test-password-480!');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('button', { name: new RegExp('Profile menu for ' + username) })).toBeVisible({ timeout: 30000 });
+  return page;
+}
+
+async function receivedVideo(page, name) {
+  const remote = page.getByLabel(name + "'s camera", { exact: true });
+  await expect(remote).toBeVisible({ timeout: 45000 });
+  await expect.poll(() => remote.evaluate(element => ({
+    width: element.videoWidth,
+    frames: element.getVideoPlaybackQuality?.().totalVideoFrames ?? 0,
+    audio: element.srcObject?.getAudioTracks().filter(track => track.readyState === 'live').length ?? 0,
+  })), { timeout: 45000 }).toMatchObject({ audio: 1 });
+  await expect.poll(() => remote.evaluate(element => element.videoWidth), { timeout: 45000 }).toBeGreaterThan(0);
+  await expect.poll(() => remote.evaluate(element => element.getVideoPlaybackQuality().totalVideoFrames), { timeout: 45000 }).toBeGreaterThan(0);
+}
+
+async function testCalls() {
+  browser = await chromium.launch({
+    channel: 'chrome', headless: true,
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader'],
+  });
+  const hostContext = await browser.newContext();
+  const studentContext = await browser.newContext();
+  try {
+    const host = await login(hostContext, 'e2e_host');
+    const student = await login(studentContext, 'e2e_student');
+    await host.goto(origin + '/#/meetings');
+    await host.getByRole('button', { name: /Start an instant meeting/ }).click();
+    await expect(host.getByRole('heading', { name: "Your meeting's ready" })).toBeVisible({ timeout: 30000 });
+    const code = new URL(host.url()).hash.match(/\/meeting\/([A-Z0-9]{12})/i)?.[1];
+    if (!code) throw new Error('Meeting code was not present in the host route');
+    await host.getByRole('button', { name: 'Close', exact: true }).click();
+    await student.goto(origin + '/#/join/' + code);
+    await student.getByRole('button', { name: 'Join now' }).click();
+    await receivedVideo(host, 'e2e_student');
+    await receivedVideo(student, 'e2e_host');
+    console.log('PASS two browser sessions received video frames and live audio tracks in both directions');
+    await student.getByRole('button', { name: /Turn off camera/ }).click();
+    await expect(host.getByLabel("e2e_student's camera", { exact: true })).toHaveClass(/is-hidden/, { timeout: 15000 });
+    await student.getByRole('button', { name: /Turn on camera/ }).click();
+    await receivedVideo(host, 'e2e_student');
+    console.log('PASS remote camera off/on recovery');
+    await student.goto(origin + '/#/study/1');
+    await student.getByText('Study without the camera', { exact: true }).click();
+    await student.getByRole('button', { name: 'Start lesson' }).click();
+    await student.getByRole('button', { name: 'Finish lesson' }).click();
+    await student.getByRole('dialog').getByRole('button', { name: /Finish/ }).click();
+    await expect(student.getByRole('button', { name: 'Study this lesson again' })).toBeVisible({ timeout: 30000 });
+    console.log('PASS study session and focus summary');
+    await student.getByRole('button', { name: 'Study this lesson again' }).click();
+    await student.getByText('Study with focus support', { exact: true }).waitFor();
+    await student.getByRole('checkbox', { name: /I am 18 or over/ }).check();
+    await student.getByRole('button', { name: 'Start lesson' }).click();
+    await expect(student.getByRole('progressbar')).toBeVisible({ timeout: 60000 });
+    await student.getByRole('button', { name: 'Skip calibration' }).click();
+    await expect(student.getByText('Analysed on this device. No video is sent or saved.')).toBeVisible({ timeout: 30000 });
+    await expect(student.getByRole('status').filter({ hasText: /Detector:/ })).toBeVisible();
+    await student.waitForTimeout(6000);
+    await student.getByRole('button', { name: 'Turn camera off' }).click();
+    await expect(student.getByText('Camera is off. No camera-based engagement estimates are collected.')).toBeVisible();
+    await student.getByRole('button', { name: 'Finish lesson' }).click();
+    await student.getByRole('dialog').getByRole('button', { name: /Finish/ }).click();
+    await expect(student.getByRole('button', { name: 'Study this lesson again' })).toBeVisible({ timeout: 30000 });
+    console.log('PASS camera-enabled study, detector, camera stop and summary');
+    const publicContext = await browser.newContext();
+    try {
+      const publicPage = await publicContext.newPage();
+      await publicPage.goto(origin + '/#/');
+      await expect(publicPage.getByRole('heading', { name: /Online lessons that notice you/i })).toBeVisible({ timeout: 30000 });
+    } finally { await publicContext.close(); }
+    console.log('PASS landing page navigation');
+  } finally {
+    await hostContext.close();
+    await studentContext.close();
+    await browser.close();
+    browser = null;
+  }
+}
+
+async function testPhysicalDevices() {
+  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
+  const context = await browser.newContext();
+  try {
+    await context.grantPermissions(['camera', 'microphone'], { origin });
+    const page = await context.newPage();
+    await page.goto(origin);
+    const result = await page.evaluate(async () => {
+      const result = {};
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const audio = new AudioContext();
+        try {
+          await audio.resume();
+          const analyser = audio.createAnalyser();
+          audio.createMediaStreamSource(stream).connect(analyser);
+          const samples = new Float32Array(analyser.fftSize);
+          let peak = 0;
+          for (let i = 0; i < 15; i++) {
+            analyser.getFloatTimeDomainData(samples);
+            peak = Math.max(peak, ...samples.map(Math.abs));
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          result.microphone = { opened: true, signalDetected: peak > 0.005 };
+        } finally { stream.getTracks().forEach(track => track.stop()); await audio.close(); }
+      } catch (error) { result.microphone = { opened: false, error: error.name }; }
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        const video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        await video.play();
+        result.camera = { opened: true, width: video.videoWidth, height: video.videoHeight };
+        try {
+          const tracker = await import('/src/engagement/faceTracker.js');
+          const model = await tracker.loadFaceLandmarker();
+          let frames = 0, faces = 0;
+          const stop = tracker.startFaceTracking(video, model, frame => { frames++; if (frame.face) faces++; }, () => {}, () => {});
+          await new Promise(resolve => setTimeout(resolve, 3000));
+          stop();
+          result.faceTracking = { frames, faces };
+        } catch (error) { result.faceTracking = { error: error.message }; }
+        video.srcObject = null;
+      } catch (error) { result.camera = { opened: false, error: error.name }; }
+      finally { stream?.getTracks().forEach(track => track.stop()); }
+      return result;
+    });
+    console.log('Physical device check', JSON.stringify(result));
+    if (!result.camera?.opened || !result.microphone?.opened || !result.faceTracking?.frames) failures++;
+  } finally { await context.close(); await browser.close(); browser = null; }
+}
+
+try {
+  runPython(['manage.py', 'migrate', '--noinput']);
+  runPython([join(root, 'scripts/e2e_seed.py')]);
+  backend = spawn(python, ['-m', 'uvicorn', 'config.fastapi_app:application', '--host', '127.0.0.1', '--port', '18000', '--ws', 'wsproto'], {
+    cwd: join(root, 'backend'), env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let backendLog = '';
+  backend.stdout.on('data', data => { backendLog += data; });
+  backend.stderr.on('data', data => { backendLog += data; });
+  let ready = false;
+  for (let i = 0; i < 100; i++) {
+    if (backend.exitCode != null) throw new Error(backendLog);
+    try { if ((await fetch('http://127.0.0.1:18000/api/health/')).ok) { ready = true; break; } } catch {}
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  if (!ready) throw new Error('Local API did not start. ' + backendLog);
+  vite = await createServer({ server: {
+    host: '127.0.0.1', port: 15174, strictPort: true,
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:18000', changeOrigin: true },
+      '/ws': { target: 'ws://127.0.0.1:18000', changeOrigin: true, ws: true },
+    },
+  } });
+  await vite.listen();
+  try { await testCalls(); } catch (error) { console.error('FAIL browser workflow', error.message); failures++; }
+  if (process.argv.includes('--physical')) {
+    try { await testPhysicalDevices(); } catch (error) { console.error('FAIL physical devices', error.message); failures++; }
+  }
+} finally {
+  await browser?.close().catch(() => {});
+  await vite?.close();
+  if (backend && backend.exitCode == null) {
+    backend.kill();
+    await new Promise(resolve => backend.once('exit', resolve));
+  }
+  if (directory.startsWith(join(tmpdir(), 'qenilo-e2e-'))) rmSync(directory, { recursive: true, force: true });
+}
+if (failures) process.exitCode = 1;
