@@ -119,13 +119,16 @@ def main():
     parser.add_argument("--models", type=Path, default=ROOT / "public" / "models")
     parser.add_argument("--report", type=Path, default=ROOT / "ml" / "reports" / "evaluation.json")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--data-source", choices=("provided-data", "daisee", "synthetic-demo"), default="provided-data")
     args = parser.parse_args()
 
     model, report = train(pd.read_csv(args.data), args.seed)
+    report["data_source"] = args.data_source
+    report["validated_for_real_students"] = False
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2), encoding="utf-8")
     export_onnx(model, args.models / "engagement.onnx")
-    metadata = {"version": datetime.now(timezone.utc).strftime("%Y%m%d"), "features": FEATURE_NAMES, "classes": CLASSES, "model": report["selected"], "test": report["test"]}
+    metadata = {"version": datetime.now(timezone.utc).strftime("%Y%m%d"), "features": FEATURE_NAMES, "classes": CLASSES, "model": report["selected"], "test": report["test"], "data_source": args.data_source, "validated_for_real_students": False}
     (args.models / "engagement.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     test, base = report["test"], report["majority_baseline_test"]

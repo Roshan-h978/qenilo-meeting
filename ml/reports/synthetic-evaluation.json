@@ -1,0 +1,145 @@
+{
+  "trained_at": "2026-12-19T10:02:41.693880+00:00",
+  "features": [
+    "face_ratio",
+    "head_away_ratio",
+    "gaze_off_ratio",
+    "eyes_closed_ratio",
+    "yaw_dev_mean",
+    "pitch_dev_mean",
+    "blink_rate",
+    "head_motion"
+  ],
+  "classes": [
+    "disengaged",
+    "partially_engaged",
+    "engaged"
+  ],
+  "class_counts_train": {
+    "disengaged": 450,
+    "partially_engaged": 450,
+    "engaged": 450
+  },
+  "candidates": {
+    "logistic_regression": {
+      "validation": {
+        "macro_f1": 0.9833,
+        "balanced_accuracy": 0.9833,
+        "quadratic_weighted_kappa": 0.9876,
+        "recall_per_class": {
+          "disengaged": 1.0,
+          "partially_engaged": 0.9583,
+          "engaged": 0.9917
+        },
+        "confusion_matrix": [
+          [
+            120,
+            0,
+            0
+          ],
+          [
+            3,
+            115,
+            2
+          ],
+          [
+            0,
+            1,
+            119
+          ]
+        ],
+        "support": 360
+      }
+    },
+    "random_forest": {
+      "validation": {
+        "macro_f1": 0.9889,
+        "balanced_accuracy": 0.9889,
+        "quadratic_weighted_kappa": 0.9917,
+        "recall_per_class": {
+          "disengaged": 0.9917,
+          "partially_engaged": 0.975,
+          "engaged": 1.0
+        },
+        "confusion_matrix": [
+          [
+            119,
+            1,
+            0
+          ],
+          [
+            2,
+            117,
+            1
+          ],
+          [
+            0,
+            0,
+            120
+          ]
+        ],
+        "support": 360
+      }
+    }
+  },
+  "selected": "random_forest",
+  "test": {
+    "macro_f1": 0.9584,
+    "balanced_accuracy": 0.9583,
+    "quadratic_weighted_kappa": 0.9686,
+    "recall_per_class": {
+      "disengaged": 0.9833,
+      "partially_engaged": 0.95,
+      "engaged": 0.9417
+    },
+    "confusion_matrix": [
+      [
+        118,
+        2,
+        0
+      ],
+      [
+        2,
+        114,
+        4
+      ],
+      [
+        0,
+        7,
+        113
+      ]
+    ],
+    "support": 360
+  },
+  "majority_baseline_test": {
+    "macro_f1": 0.1667,
+    "balanced_accuracy": 0.3333,
+    "quadratic_weighted_kappa": 0.0,
+    "recall_per_class": {
+      "disengaged": 1.0,
+      "partially_engaged": 0.0,
+      "engaged": 0.0
+    },
+    "confusion_matrix": [
+      [
+        120,
+        0,
+        0
+      ],
+      [
+        120,
+        0,
+        0
+      ],
+      [
+        120,
+        0,
+        0
+      ]
+    ],
+    "support": 360
+  },
+  "beats_majority_baseline": true,
+  "data_source": "synthetic-demo",
+  "validated_for_real_students": false
+}

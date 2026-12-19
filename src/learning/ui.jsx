@@ -80,7 +80,10 @@ export function useApiData(path) {
 export function LearningShell({ navigation, activePage, children, toast, wide = false }) {
   return <div className="app-shell"><main className="dashboard-main">
     <PageHeader {...navigation} activePage={activePage}/>
-    <div className={`learn-content ${wide ? 'is-wide' : ''}`}>{children}</div>
+      <div className={`learn-content ${wide ? 'is-wide' : ''}`}>
+        {import.meta.env?.VITE_ENABLE_SYNTHETIC_ENGAGEMENT_MODEL === 'true' && <p className="progress-note" role="note"><strong>Demonstration mode.</strong> Synthetic model results are unvalidated and must not be used to assess students.</p>}
+        {children}
+      </div>
     {toast && <div className="toast" role="status"><Icon name="check" size={16}/>{toast}</div>}
   </main></div>;
 }

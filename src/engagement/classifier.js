@@ -47,7 +47,7 @@ export class OnnxClassifier {
   constructor(session, metadata) {
     this.session = session;
     this.metadata = metadata;
-    this.name = `onnx-${metadata.version ?? 'model'}`;
+    this.name = `onnx-${metadata.data_source === 'synthetic-demo' ? 'synthetic-demo-' : ''}${metadata.version ?? 'model'}`;
     this.fallback = new RuleClassifier();
   }
 
@@ -58,6 +58,9 @@ export class OnnxClassifier {
     const metadata = await metadataResponse.json();
     if (JSON.stringify(metadata.features) !== JSON.stringify(FEATURE_NAMES)) {
       throw new Error('The engagement model was trained with different features than this app computes.');
+    }
+    if (JSON.stringify(metadata.classes) !== JSON.stringify(spec.classes)) {
+      throw new Error('The engagement model classes do not match this app.');
     }
     const ort = await import('onnxruntime-web');
     const session = await ort.InferenceSession.create(modelUrl, { executionProviders: ['wasm'] });
@@ -94,7 +97,14 @@ function readProbabilities(output, classes) {
 
 export async function loadBestClassifier() {
   try {
-    const model = await OnnxClassifier.load();
+    // Synthetic models are opt-in for demonstrations and must not be used to assess students.
+    const demo = import.meta.env?.VITE_ENABLE_SYNTHETIC_ENGAGEMENT_MODEL === 'true';
+    const model = demo
+      ? await OnnxClassifier.load('/models/demo/engagement.onnx', '/models/demo/engagement.json')
+      : await OnnxClassifier.load();
+    if (!demo && model?.metadata.data_source === 'synthetic-demo') {
+      throw new Error('Synthetic models may only be loaded in demonstration mode.');
+    }
     if (model) return model;
   } catch (error) {
     console.warn('Using the rule-based engagement detector:', error.message);

@@ -1,0 +1,49 @@
+{
+  "version": "20261219",
+  "features": [
+    "face_ratio",
+    "head_away_ratio",
+    "gaze_off_ratio",
+    "eyes_closed_ratio",
+    "yaw_dev_mean",
+    "pitch_dev_mean",
+    "blink_rate",
+    "head_motion"
+  ],
+  "classes": [
+    "disengaged",
+    "partially_engaged",
+    "engaged"
+  ],
+  "model": "random_forest",
+  "test": {
+    "macro_f1": 0.9584,
+    "balanced_accuracy": 0.9583,
+    "quadratic_weighted_kappa": 0.9686,
+    "recall_per_class": {
+      "disengaged": 0.9833,
+      "partially_engaged": 0.95,
+      "engaged": 0.9417
+    },
+    "confusion_matrix": [
+      [
+        118,
+        2,
+        0
+      ],
+      [
+        2,
+        114,
+        4
+      ],
+      [
+        0,
+        7,
+        113
+      ]
+    ],
+    "support": 360
+  },
+  "data_source": "synthetic-demo",
+  "validated_for_real_students": false
+}
