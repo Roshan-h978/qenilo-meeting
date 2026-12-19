@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, openSocket } from '../lib/api.js';
-import { syncStreamTracks } from '../lib/rtcMedia.js';
+import { ensureReceiveSlots, syncStreamTracks } from '../lib/rtcMedia.js';
 import { cameraCap, nextVideoBitrate, rateConnection, resolutionScaleFor, screenCap, steadyQuality, summarizeStats, tuneSender } from '../lib/callQuality.js';
 
 // How often each connection is measured and its video re-tuned.
@@ -224,7 +224,11 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         }
       };
 
-      if (attachTracks) syncPeerTracks(peer);
+      if (attachTracks) {
+        syncPeerTracks(peer);
+        // An offer is still needed when the newcomer has no local media tracks.
+        ensureReceiveSlots(connection);
+      }
       updatePeerStatus(userId, 'connecting');
       return peer;
     };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cameraStreamFor, syncStreamTracks } from '../src/lib/rtcMedia.js';
+import { cameraStreamFor, ensureReceiveSlots, syncStreamTracks } from '../src/lib/rtcMedia.js';
 
 const track = (id, kind, readyState = 'live') => ({ id, kind, readyState });
 function stream(tracks = []) {
@@ -33,4 +33,18 @@ test('remote camera is selected before audio-only streams and excludes screen sh
   assert.equal(cameraStreamFor([audio, screen, camera], { screenStreamId: 'screen' }), camera);
   assert.equal(cameraStreamFor([audio, screen], { screenStreamId: 'screen' }), audio);
   assert.equal(cameraStreamFor([screen], { screenStreamId: 'screen' }), undefined);
+});
+
+test('joiners without devices still negotiate audio and video reception', () => {
+  const transceivers = [];
+  const connection = {
+    getTransceivers: () => transceivers,
+    addTransceiver: (kind, options) => {
+      assert.equal(options.direction, 'recvonly');
+      transceivers.push({ receiver: { track: { kind } } });
+    },
+  };
+  ensureReceiveSlots(connection);
+  ensureReceiveSlots(connection);
+  assert.deepEqual(transceivers.map(item => item.receiver.track.kind), ['audio', 'video']);
 });

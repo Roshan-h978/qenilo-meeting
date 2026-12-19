@@ -20,3 +20,10 @@ export function cameraStreamFor(streams, state = {}) {
     || candidates.find(item => item.streamId === state.cameraStreamId)
     || candidates[0];
 }
+/** Reserve receive slots even when the caller joins with both devices off. */
+export function ensureReceiveSlots(connection) {
+  const kinds = new Set(connection.getTransceivers().map(transceiver => transceiver.receiver.track.kind));
+  for (const kind of ['audio', 'video']) {
+    if (!kinds.has(kind)) connection.addTransceiver(kind, { direction: 'recvonly' });
+  }
+}
