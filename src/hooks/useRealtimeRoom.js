@@ -466,6 +466,12 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         if (disposed) return;
         rtcConfiguration = { iceServers: config.iceServers?.length ? config.iceServers : FALLBACK_ICE_SERVERS };
         setRelayAvailable(Boolean(config.turnEnabled));
+        // The socket can connect while relay credentials are being fetched.
+        // Apply them to any peers that were created during that time.
+        for (const peer of peerConnections.values()) {
+          try { peer.connection.setConfiguration(rtcConfiguration); } catch { /* closed peer */ }
+        }
+        if (config.turnEnabled) restartAllPeers();
         refreshAttempts = 0;
         if (config.credentialExpiresAt) {
           const refreshIn = Math.max(60000, config.credentialExpiresAt * 1000 - Date.now() - 60000);
@@ -492,9 +498,8 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
       restartAllPeers();
     };
     window.addEventListener('online', handleOnline);
-    refreshIceConfiguration().finally(() => {
-      if (!disposed) connectSocket();
-    });
+    refreshIceConfiguration();
+    connectSocket();
 
     return () => {
       disposed = true;

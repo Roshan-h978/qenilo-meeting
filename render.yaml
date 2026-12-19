@@ -9,7 +9,7 @@ services:
     region: singapore
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
     # Migrations run before the server starts, so a deploy never serves an out-of-date schema.
-    startCommand: python manage.py migrate --noinput && python manage.py ensure_admin && daphne -b 0.0.0.0 -p $PORT config.asgi:application
+    startCommand: python manage.py migrate --noinput && python manage.py ensure_admin && uvicorn config.fastapi_app:application --host 0.0.0.0 --port $PORT --ws wsproto --no-access-log
     healthCheckPath: /api/health/
     autoDeploy: true
     envVars:

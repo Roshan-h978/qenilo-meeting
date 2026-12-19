@@ -1,7 +1,9 @@
 """Run with: python -m unittest discover -s ml -p "test_*.py" """
 import json
 import math
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -33,6 +35,21 @@ class FeatureParityTests(unittest.TestCase):
 
 
 class TrainingSmokeTests(unittest.TestCase):
+    def test_candidate_models_export_valid_onnx(self):
+        import onnx
+        from train import candidates, export_onnx
+
+        rng = np.random.default_rng(7)
+        features = rng.random((60, len(FEATURE_NAMES))).astype(np.float32)
+        labels = np.arange(60) % 3
+        with tempfile.TemporaryDirectory() as folder:
+            for name, model in candidates().items():
+                with self.subTest(model=name):
+                    model.fit(features, labels)
+                    path = Path(folder) / f"{name}.onnx"
+                    export_onnx(model, path)
+                    onnx.checker.check_model(onnx.load(str(path)))
+
     def test_training_beats_majority_baseline_on_separable_data(self):
         try:
             from train import train

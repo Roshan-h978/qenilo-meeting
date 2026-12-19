@@ -199,7 +199,7 @@ def lesson_detail(request, lesson_id):
     return Response({"lesson": lesson_data(lesson, include_answers=True, user=request.user)})
 
 
-RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)$")
+RANGE_PATTERN = re.compile(r"bytes=([0-9]{0,20})-([0-9]{0,20})")
 
 
 def _file_chunks(handle, start, length, chunk_size=1024 * 512):
@@ -234,8 +234,13 @@ def lesson_video(request, lesson_id):
         raise Http404("The video file is missing.")
     size = os.path.getsize(path)
     content_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
-    match = RANGE_PATTERN.match(request.headers.get("Range", "").strip())
-    if not match:
+    range_header = request.headers.get("Range", "").strip()
+    match = RANGE_PATTERN.fullmatch(range_header)
+    if range_header and (not match or not any(match.groups())):
+        response = HttpResponse(status=416)
+        response["Content-Range"] = f"bytes */{size}"
+        return response
+    if not range_header:
         response = FileResponse(open(path, "rb"), content_type=content_type)
         response["Accept-Ranges"] = "bytes"
         response["Content-Length"] = str(size)

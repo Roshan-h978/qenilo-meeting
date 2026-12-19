@@ -15,6 +15,7 @@ export const SIGNED_OUT_EVENT = 'qenilo:signed-out';
 let accessToken = null;
 let accessExpiresAt = 0;
 let refreshInFlight = null;
+let sessionGeneration = 0;
 
 export class ApiError extends Error {
   constructor(message, status, fields = {}) {
@@ -33,7 +34,7 @@ function firstMessage(value) {
 
 // A non-secret "this browser has a session" flag, so visitors who never signed in don't wait for the
 // session check at startup. The session itself stays in the HttpOnly cookie.
-const SESSION_HINT_KEY = 'qenilo.hasSession';
+export const SESSION_HINT_KEY = 'qenilo.hasSession';
 
 export function hasSessionHint() {
   try { return localStorage.getItem(SESSION_HINT_KEY) === '1'; } catch { return false; }
@@ -59,6 +60,7 @@ function rememberTokens(data) {
 export const responseCache = new Map();
 
 export function forgetTokens() {
+  sessionGeneration += 1;
   accessToken = null;
   accessExpiresAt = 0;
   responseCache.clear();
@@ -86,9 +88,11 @@ async function send(path, init) {
 /** Uses the refresh cookie to get a new access token. Returns { user, access } or null when signed out. */
 export function refreshAccess() {
   refreshInFlight ??= (async () => {
+    const generation = sessionGeneration;
     try {
       const response = await send('/api/auth/token/refresh/', { method: 'POST', credentials: 'same-origin', headers: CLIENT_HEADERS });
       const data = await readJson(response);
+      if (generation !== sessionGeneration) return null;
       if (response.status === 401) {
         forgetTokens();
         return null;
@@ -150,7 +154,8 @@ export async function api(path, { method = 'GET', body, keepalive = false } = {}
   const data = await readJson(response);
   if (response.status === 401 && !retried) {
     // The token may have been revoked or expired early: refresh once, then retry.
-    forgetTokens();
+    accessToken = null;
+    accessExpiresAt = 0;
     return api(path, { method, body, keepalive }, true);
   }
   if (!response.ok) {
@@ -199,7 +204,8 @@ export async function upload(path, { method = 'POST', form, onProgress }) {
  */
 export async function openSocket(path) {
   const token = await getAccessToken();
-  const configured = import.meta.env.VITE_WS_URL;
+  // Vercel's HTTP rewrite does not proxy WebSocket upgrades to Render.
+  const configured = import.meta.env.VITE_WS_URL || (import.meta.env.PROD ? 'wss://qenilo-api.onrender.com' : '');
   const base = configured || `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`;
   return new WebSocket(`${base.replace(/\/$/, '')}${path}`, ['qenilo.jwt', token]);
 }

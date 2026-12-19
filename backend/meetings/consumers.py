@@ -7,6 +7,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.core.cache import cache
 from django.utils import timezone
 
+from config.ws_limits import BoundedJsonMessages
 from meetings.models import MeetingRoom, RoomMembership
 
 # Someone counts as in the call while they sent a heartbeat this recently.
@@ -26,7 +27,7 @@ REACTIONS = {"👍", "❤️", "😂", "😮", "👏", "🎉"}
 HOST_ACTIONS = {"mute", "mute_all", "stop_video", "remove", "lower_hand", "lower_all_hands", "lock_room", "lock_mics", "lock_cameras", "end_meeting"}
 
 
-class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
+class RoomSignalingConsumer(BoundedJsonMessages, AsyncJsonWebsocketConsumer):
     async def connect(self):
         user = self.scope.get("user")
         if not user or not user.is_authenticated:
@@ -48,6 +49,7 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         await self.channel_layer.group_add(self.user_group_name, self.channel_name)
         await self.accept(subprotocol=self.scope.get("accepted_subprotocol"))
+        self.schedule_token_expiry()
         await self.send_json({
             "type": "ready",
             "roomCode": self.room_code,
@@ -62,6 +64,7 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
         })
 
     async def disconnect(self, close_code):
+        self.cancel_token_expiry()
         room_group = getattr(self, "room_group_name", None)
         user_group = getattr(self, "user_group_name", None)
         if room_group:
@@ -75,11 +78,17 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_discard(user_group, self.channel_name)
 
     async def receive_json(self, content, **kwargs):
+        if not await self.connection_authorized():
+            await self.close(code=4403)
+            return
         if not isinstance(content, dict):
             await self.send_error("Send a JSON object with a signaling type, recipient, and payload.")
             return
 
         signal_type = content.get("type")
+        if not isinstance(signal_type, str):
+            await self.send_error("A message type is required.")
+            return
         if signal_type == "heartbeat":
             if not await self.allow_message("heartbeat", MAX_HEARTBEATS_PER_WINDOW):
                 await self.send_error("Too many presence updates. Please wait a moment.")
@@ -116,7 +125,7 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
             if not await self.allow_message("state", MAX_STATE_MESSAGES_PER_WINDOW):
                 return
             emoji = content.get("emoji")
-            if emoji not in REACTIONS:
+            if not isinstance(emoji, str) or emoji not in REACTIONS:
                 await self.send_error("Choose one of the available reactions.")
                 return
             await self.broadcast({"type": "reaction", "userId": self.user_id, "username": self.username, "emoji": emoji})
@@ -197,7 +206,7 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
             await self.send_error("Too many host actions. Please wait a moment.")
             return
         action = content.get("action")
-        if action not in HOST_ACTIONS:
+        if not isinstance(action, str) or action not in HOST_ACTIONS:
             await self.send_error("That host control is not supported.")
             return
         target = content.get("targetUserId")
@@ -248,6 +257,9 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
         await self.close(code=4403)
 
     async def room_event(self, event):
+        if not await self.connection_authorized():
+            await self.close(code=4403)
+            return
         message = event["event"]
         if message.get("type") in {"peer_joined", "peer_disconnected", "peer_state"} and message.get("userId") == self.user_id:
             return
@@ -257,6 +269,9 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json(event["event"])
 
     async def signal_message(self, event):
+        if not await self.connection_authorized():
+            await self.close(code=4403)
+            return
         if event["room_id"] != self.room_id.hex or event["target_user_id"] != self.user_id:
             return
         await self.send_json({
@@ -267,6 +282,22 @@ class RoomSignalingConsumer(AsyncJsonWebsocketConsumer):
 
     async def send_error(self, detail):
         await self.send_json({"type": "error", "detail": detail})
+
+    async def connection_authorized(self):
+        now = time.monotonic()
+        if now - getattr(self, "last_auth_check", 0) < 1:
+            return True
+        if not await self.membership_active():
+            return False
+        self.last_auth_check = now
+        return True
+
+    @database_sync_to_async
+    def membership_active(self):
+        return RoomMembership.objects.filter(
+            room_id=self.room_id, user_id=self.user_id, user__is_active=True,
+            room__is_active=True, left_at__isnull=True, removed_at__isnull=True,
+        ).exists()
 
     @database_sync_to_async
     def allow_message(self, category, limit):
