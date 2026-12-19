@@ -1,11 +1,13 @@
 """Live class view: pushes each student's latest engagement state to the course instructor."""
 from datetime import timedelta
+from types import SimpleNamespace
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.utils import timezone
+from django.db.models import OuterRef, Subquery
 
-from learning.models import Course, StudySession
+from learning.models import Course, EngagementSample, StudySession
 
 ACTIVE_WINDOW = timedelta(minutes=2)
 
@@ -31,12 +33,18 @@ def live_entry(session, sample=None):
 
 def active_sessions(course_id):
     since = timezone.now() - ACTIVE_WINDOW
+    latest = EngagementSample.objects.filter(session_id=OuterRef("pk")).order_by("-offset_seconds", "-id")
     sessions = (
         StudySession.objects.select_related("student", "lesson")
         .filter(lesson__course_id=course_id, ended_at__isnull=True, last_activity_at__gte=since)
         .exclude(student__in=Course.objects.filter(pk=course_id).values("instructor_id"))
+        .annotate(latest_state=Subquery(latest.values("state")[:1]),
+                  latest_score=Subquery(latest.values("score")[:1]),
+                  latest_seconds=Subquery(latest.values("video_seconds")[:1]))
     )
-    return [live_entry(session, session.samples.order_by("-offset_seconds", "-id").first()) for session in sessions]
+    return [live_entry(session, SimpleNamespace(state=session.latest_state, score=session.latest_score,
+                                               video_seconds=session.latest_seconds) if session.latest_state is not None else None)
+            for session in sessions]
 
 
 def broadcast(course_id, event):

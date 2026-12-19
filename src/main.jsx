@@ -18,7 +18,7 @@ if (sharedJoin) window.history.replaceState(null, '', `/#/join/${sharedJoin[1].r
 if (import.meta.env.PROD) fetch('/api/health/', { cache: 'no-store' }).catch(() => {});
 
 // Open the connection to the API host early (from configuration, not a fixed address) so the call socket starts faster.
-const apiOrigin = (import.meta.env.VITE_WS_URL || '').replace(/^ws/, 'http').replace(/(https?:\/\/[^/]+).*/, '$1');
+const apiOrigin = (import.meta.env.VITE_WS_URL || (import.meta.env.PROD ? 'wss://qenilo-api.onrender.com' : '')).replace(/^ws/, 'http').replace(/(https?:\/\/[^/]+).*/, '$1');
 if (/^https?:\/\//.test(apiOrigin)) {
   const hint = Object.assign(document.createElement('link'), { rel: 'preconnect', href: apiOrigin, crossOrigin: '' });
   document.head.appendChild(hint);

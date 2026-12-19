@@ -199,7 +199,8 @@ export async function upload(path, { method = 'POST', form, onProgress }) {
  */
 export async function openSocket(path) {
   const token = await getAccessToken();
-  const configured = import.meta.env.VITE_WS_URL;
+  // Vercel's HTTP rewrite does not proxy WebSocket upgrades to Render.
+  const configured = import.meta.env.VITE_WS_URL || (import.meta.env.PROD ? 'wss://qenilo-api.onrender.com' : '');
   const base = configured || `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`;
   return new WebSocket(`${base.replace(/\/$/, '')}${path}`, ['qenilo.jwt', token]);
 }

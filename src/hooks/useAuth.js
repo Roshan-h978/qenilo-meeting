@@ -28,7 +28,9 @@ export default function useAuth() {
     }
   }, []);
 
-  useEffect(() => { refreshSession({ quiet: !hasSessionHint() }); }, [refreshSession]);
+  useEffect(() => {
+    if (hasSessionHint()) refreshSession();
+  }, [refreshSession]);
 
   // A request found the session expired (or the user signed out in another tab).
   useEffect(() => {

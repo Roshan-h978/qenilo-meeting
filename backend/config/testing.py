@@ -1,11 +1,11 @@
 """Test helpers: API clients that sign in with JWT the way the browser does."""
 from django.test import Client
-from rest_framework_simplejwt.tokens import AccessToken
 
 APP_HEADERS = {"HTTP_X_REQUESTED_WITH": "qenilo", "HTTP_ORIGIN": "http://localhost:5174"}
 
 
 def access_token(user):
+    from rest_framework_simplejwt.tokens import AccessToken
     # AccessToken.for_user writes nothing to the database, so it is safe inside async socket tests.
     return str(AccessToken.for_user(user))
 
