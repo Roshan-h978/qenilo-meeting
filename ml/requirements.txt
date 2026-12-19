@@ -3,5 +3,5 @@ opencv-python>=4.9
 numpy>=1.26
 pandas>=2.2
 scikit-learn>=1.5
-skl2onnx>=1.17
+skl2onnx>=1.21.0
 onnx>=1.16
