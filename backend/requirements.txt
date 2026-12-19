@@ -1,6 +1,6 @@
 Django>=6.0,<6.1
 fastapi>=0.115,<1
-uvicorn>=0.30,<1
+uvicorn>=0.57.0,<1
 wsproto>=1.2,<2
 djangorestframework>=3.16,<4
 channels[daphne]>=4.3.2,<5
