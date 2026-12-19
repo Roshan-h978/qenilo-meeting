@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, authRequest, hasSessionHint, refreshAccess, SIGNED_OUT_EVENT, signOutRequest } from '../lib/api.js';
+import { ApiError, authRequest, forgetTokens, hasSessionHint, refreshAccess, SESSION_HINT_KEY, SIGNED_OUT_EVENT, signOutRequest } from '../lib/api.js';
 
 const UNREACHABLE = 'Can’t reach the account service. Check your connection, then try again.';
 
@@ -35,8 +35,18 @@ export default function useAuth() {
   // A request found the session expired (or the user signed out in another tab).
   useEffect(() => {
     const signedOut = () => setUser(null);
+    const syncSignOut = event => {
+      if ((event.key === SESSION_HINT_KEY && event.newValue !== '1') || event.key === null) {
+        forgetTokens();
+        setUser(null);
+      }
+    };
     window.addEventListener(SIGNED_OUT_EVENT, signedOut);
-    return () => window.removeEventListener(SIGNED_OUT_EVENT, signedOut);
+    window.addEventListener('storage', syncSignOut);
+    return () => {
+      window.removeEventListener(SIGNED_OUT_EVENT, signedOut);
+      window.removeEventListener('storage', syncSignOut);
+    };
   }, []);
 
   const submitCredentials = async (path, values) => {

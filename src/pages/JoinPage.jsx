@@ -70,7 +70,12 @@ export default function JoinPage({ code, username, defaultMicOn, defaultCameraOn
   };
 
   const copyLink = async () => {
-    try { await navigator.clipboard.writeText(window.location.href); } catch { /* the address bar still has it */ }
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast?.('Meeting link copied');
+    } catch {
+      toast?.('Clipboard unavailable. Copy the link from the address bar.');
+    }
   };
 
   const room = preview.room;

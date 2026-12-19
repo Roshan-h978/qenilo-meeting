@@ -48,27 +48,33 @@ export function shortDate(iso) {
 /** Loads JSON from the API and exposes loading, error and reload. */
 export function useApiData(path) {
   // Show the last copy of this page's data at once (if there is one) while a fresh copy loads.
-  const [state, setState] = useState(() => ({ data: path ? responseCache.get(path) ?? null : null, error: '', loading: Boolean(path) }));
-  const latest = useRef(path);
+  const [state, setState] = useState(() => ({ path, data: path ? responseCache.get(path) ?? null : null, error: '', loading: Boolean(path) }));
+  const generation = useRef(0);
   const load = useCallback(async () => {
     if (!path) return;
-    latest.current = path;
-    setState(current => ({ ...current, data: current.data ?? responseCache.get(path) ?? null, loading: true, error: '' }));
+    const request = ++generation.current;
+    setState(current => ({ path, data: current.path === path ? current.data : responseCache.get(path) ?? null, loading: true, error: '' }));
     try {
       const data = await api(path);
+      if (generation.current !== request) return;
       responseCache.set(path, data);
-      if (latest.current === path) setState({ data, error: '', loading: false });
+      setState({ path, data, error: '', loading: false });
     } catch (error) {
+      if (generation.current !== request) return;
       responseCache.delete(path);
-      if (latest.current === path) setState({ data: null, error: error.message, loading: false });
+      setState({ path, data: null, error: error.message, loading: false });
     }
   }, [path]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    return () => { generation.current += 1; };
+  }, [load]);
   const setData = useCallback(data => {
     if (path) responseCache.set(path, data);
-    setState(current => ({ ...current, data }));
+    setState(current => ({ ...current, path, data }));
   }, [path]);
-  return { ...state, reload: load, setData };
+  const visible = state.path === path ? state : { data: responseCache.get(path) ?? null, error: '', loading: Boolean(path) };
+  return { ...visible, reload: load, setData };
 }
 
 export function LearningShell({ navigation, activePage, children, toast, wide = false }) {

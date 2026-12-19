@@ -172,6 +172,9 @@ class VideoTests(LearningFixture):
         self.assertEqual(b"".join(partial.streaming_content), b"0123456789")
         self.assertEqual(partial["Content-Range"], "bytes 10-19/100")
         invalid = app_client().get(video_path, HTTP_RANGE="bytes=500-")
+        for malformed in ("bytes=-", "bytes=1-2junk", "bytes=" + "9" * 5000 + "-"):
+            with self.subTest(range_length=len(malformed)):
+                self.assertEqual(app_client().get(video_path, HTTP_RANGE=malformed).status_code, 416)
         self.assertEqual(invalid.status_code, 416)
 
     def test_video_links_cannot_be_forged_reused_for_other_lessons_or_kept_after_leaving(self):

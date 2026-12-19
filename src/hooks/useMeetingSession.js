@@ -55,6 +55,8 @@ export default function useMeetingSession({ settings, active, onToast }) {
   const localStreamRef = useRef(null);
   const screenStreamRef = useRef(null);
   const mediaChoiceRef = useRef({ micOn: true, cameraOn: true });
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   useEffect(() => {
     try { window.localStorage.setItem('qenilo-meeting-history', JSON.stringify(history)); } catch { /* Browser storage can be disabled. */ }
@@ -96,6 +98,7 @@ export default function useMeetingSession({ settings, active, onToast }) {
         setLocalStream(stream);
       })
       .catch(() => {
+        if (cancelled) return;
         onToast('Allow camera and microphone access in your browser to use those devices');
         setMicOn(false);
         setCameraOn(false);
@@ -161,6 +164,10 @@ export default function useMeetingSession({ settings, active, onToast }) {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
       const newStream = await navigator.mediaDevices.getUserMedia(isVideo ? { video: CAMERA_CONSTRAINTS, audio: false } : { audio: audioConstraints(), video: false });
+      if (!activeRef.current) {
+        newStream.getTracks().forEach(track => track.stop());
+        return false;
+      }
       const currentTracks = localStreamRef.current?.getTracks().filter(track => track.readyState === 'live') || [];
       const combined = new MediaStream([...currentTracks, ...newStream.getTracks()]);
       localStreamRef.current = combined;
@@ -191,6 +198,10 @@ export default function useMeetingSession({ settings, active, onToast }) {
     }
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+      if (!activeRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       // Tells the encoder to keep text sharp rather than motion smooth when the network gets tight.
       for (const track of stream.getVideoTracks()) if ('contentHint' in track) track.contentHint = 'detail';
       screenStreamRef.current = stream;
