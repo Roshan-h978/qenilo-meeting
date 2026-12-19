@@ -32,6 +32,8 @@ CLOUDFLARE_TURN_API_TOKEN = os.getenv("CLOUDFLARE_TURN_API_TOKEN", "").strip()
 if not DEBUG and (SECRET_KEY == "development-only-change-before-deploy" or len(SECRET_KEY) < 40):
     # 40+ characters: Render's generateValue gives a 44-character random key (256 bits).
     raise ImproperlyConfigured("Set a random DJANGO_SECRET_KEY of at least 40 characters before running with DJANGO_DEBUG=false.")
+if not DEBUG and os.getenv("JWT_SIGNING_KEY") and len(os.environ["JWT_SIGNING_KEY"]) < 40:
+    raise ImproperlyConfigured("JWT_SIGNING_KEY must contain at least 40 random characters in production.")
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
 # Render sets this automatically to the service's own onrender.com host name.

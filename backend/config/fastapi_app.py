@@ -10,7 +10,9 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 # Initialize Django before importing models or authentication helpers.
 from config.asgi import application as django_application  # noqa: E402
 from django.conf import settings  # noqa: E402
-from fastapi import Depends, FastAPI, HTTPException, Response  # noqa: E402
+from django.core.exceptions import DisallowedHost  # noqa: E402
+from django.http import HttpRequest  # noqa: E402
+from fastapi import Depends, FastAPI, HTTPException, Request, Response  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer  # noqa: E402
 from rest_framework.exceptions import APIException  # noqa: E402
@@ -29,8 +31,17 @@ application = FastAPI(
 bearer = HTTPBearer(auto_error=False)
 
 
-def learning_user(response: Response, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+def learning_user(request: Request, response: Response, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
     """Use the same JWT validation and guest restrictions as the existing API."""
+    # These routes bypass Django's middleware, including its host validation.
+    if not request.headers.get("host"):
+        raise HTTPException(400, "Missing host.")
+    host_check = HttpRequest()
+    host_check.META["HTTP_HOST"] = request.headers.get("host", "")
+    try:
+        host_check.get_host()
+    except DisallowedHost as error:
+        raise HTTPException(400, "Invalid host.") from error
     if credentials is None:
         raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
     auth = JWTAuthentication()

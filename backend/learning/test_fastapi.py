@@ -11,8 +11,8 @@ from config.testing import access_token
 from learning.models import Course, Lesson
 
 
-async def request(app, path, token=None):
-    headers = [(b"host", b"localhost")]
+async def request(app, path, token=None, host="localhost"):
+    headers = [(b"host", host.encode())]
     if token:
         headers.append((b"authorization", f"Bearer {token}".encode()))
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
@@ -50,6 +50,19 @@ class FastAPIIntegrationTests(TransactionTestCase):
         status, data = async_to_sync(request)(self.app, path, access_token(self.teacher))
         self.assertEqual(status, 200)
         self.assertIn("analytics", data)
+
+    def test_rejects_invalid_host_and_tokens(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        path = f"/api/learning/courses/{self.course.pk}/analytics/"
+        call = async_to_sync(request)
+        self.assertEqual(call(self.app, path, access_token(self.teacher), "evil.example")[0], 400)
+        self.assertEqual(call(self.app, path, "invalid' OR 1=1 --")[0], 401)
+        self.assertEqual(call(self.app, path, str(RefreshToken.for_user(self.teacher)))[0], 401)
+        token = access_token(self.teacher)
+        self.teacher.is_active = False
+        self.teacher.save(update_fields=["is_active"])
+        self.assertEqual(call(self.app, path, token)[0], 401)
 
     def test_lesson_and_live_routes_and_django_fallback(self):
         token = access_token(self.teacher)
