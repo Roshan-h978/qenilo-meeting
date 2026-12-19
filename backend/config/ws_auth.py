@@ -18,9 +18,9 @@ SUBPROTOCOL = "qenilo.jwt"
 def user_for_token(raw):
     try:
         token = AccessToken(raw)
-        return get_user_model().objects.get(pk=token["user_id"], is_active=True)
-    except (TokenError, KeyError, get_user_model().DoesNotExist):
-        return AnonymousUser()
+        return get_user_model().objects.get(pk=token["user_id"], is_active=True), int(token["exp"])
+    except (TokenError, KeyError, TypeError, ValueError, get_user_model().DoesNotExist):
+        return AnonymousUser(), None
 
 
 class JWTAuthMiddleware:
@@ -30,7 +30,9 @@ class JWTAuthMiddleware:
     async def __call__(self, scope, receive, send):
         protocols = scope.get("subprotocols") or []
         user = AnonymousUser()
+        expires_at = None
         if len(protocols) == 2 and protocols[0] == SUBPROTOCOL:
-            user = await user_for_token(protocols[1])
-        scope = {**scope, "user": user, "accepted_subprotocol": SUBPROTOCOL if protocols[:1] == [SUBPROTOCOL] else None}
+            user, expires_at = await user_for_token(protocols[1])
+        scope = {**scope, "user": user, "token_expires_at": expires_at,
+                 "accepted_subprotocol": SUBPROTOCOL if protocols[:1] == [SUBPROTOCOL] else None}
         return await self.inner(scope, receive, send)

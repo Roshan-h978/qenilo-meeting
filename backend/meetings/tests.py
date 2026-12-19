@@ -178,6 +178,31 @@ class RoomSignalingTests(TransactionTestCase):
             subprotocols=socket_subprotocols(user) if user else None,
         )
 
+    def test_socket_rejects_malformed_messages_and_revoked_membership(self):
+        from asgiref.sync import sync_to_async
+
+        async def exercise():
+            socket = self.socket(self.guest)
+            connected, _ = await socket.connect()
+            self.assertTrue(connected)
+            await socket.receive_json_from()  # ready
+            await sync_to_async(RoomMembership.objects.filter(room=self.room, user=self.guest).update)(
+                removed_at=timezone.now()
+            )
+            await socket.send_json_to({"type": "chat", "text": "after removal"})
+            self.assertEqual((await socket.receive_output())["code"], 4403)
+            await socket.disconnect()
+
+            malformed = self.socket(self.host)
+            connected, _ = await malformed.connect()
+            self.assertTrue(connected)
+            await malformed.receive_json_from()
+            await malformed.send_to(text_data="{broken")
+            self.assertEqual((await malformed.receive_output())["code"], 1007)
+            await malformed.disconnect()
+
+        async_to_sync(exercise)()
+
     def test_authenticated_room_members_can_exchange_webrtc_signals(self):
         async def exercise_signaling():
             host = self.socket(self.host)
