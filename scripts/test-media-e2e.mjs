@@ -22,6 +22,7 @@ const env = {
   JWT_SIGNING_KEY: randomBytes(48).toString('hex'),
 };
 const origin = 'http://127.0.0.1:15174';
+const internetTest = process.argv.includes('--internet');
 let backend, vite, browser;
 let failures = 0;
 
@@ -32,9 +33,16 @@ function runPython(args, cwd = join(root, 'backend')) {
 
 async function login(context, username) {
   await context.grantPermissions(['camera', 'microphone'], { origin });
-  await context.route('**/api/rooms/ice-config/', route => route.fulfill({
+  if (!internetTest) await context.route('**/api/rooms/ice-config/', route => route.fulfill({
     json: { iceServers: [{ urls: 'stun:127.0.0.1:9' }], turnEnabled: false },
   }));
+  await context.addInitScript(() => {
+    const NativePeerConnection = window.RTCPeerConnection;
+    window.qeniloTestPeers = [];
+    window.RTCPeerConnection = class extends NativePeerConnection {
+      constructor(...args) { super(...args); window.qeniloTestPeers.push(this); }
+    };
+  });
   const page = await context.newPage();
   await page.goto(origin + '/#/sign-in');
   await page.getByLabel('Username or email').fill(username);
@@ -77,6 +85,41 @@ async function testCalls() {
     await receivedVideo(host, 'e2e_student');
     await receivedVideo(student, 'e2e_host');
     console.log('PASS two browser sessions received video frames and live audio tracks in both directions');
+    if (internetTest) {
+      const network = await host.evaluate(async () => {
+        const peer = window.qeniloTestPeers.find(connection => connection.connectionState === 'connected');
+        if (!peer) return { connected: false };
+        const stats = await peer.getStats();
+        let pair;
+        stats.forEach(entry => {
+          if (entry.type === 'transport' && entry.selectedCandidatePairId) pair = stats.get(entry.selectedCandidatePairId);
+        });
+        if (!pair) return { connected: true, selectedPair: false };
+        return { connected: true, localType: stats.get(pair.localCandidateId)?.candidateType, remoteType: stats.get(pair.remoteCandidateId)?.candidateType };
+      });
+      console.log('Selected call path (same laptop)', JSON.stringify(network));
+      const stun = await host.evaluate(async () => {
+        const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] });
+        const types = new Set();
+        try {
+          peer.createDataChannel('probe');
+          await peer.setLocalDescription(await peer.createOffer());
+          await new Promise(resolve => {
+            const timer = setTimeout(resolve, 15000);
+            const done = () => { if (peer.iceGatheringState === 'complete') { clearTimeout(timer); resolve(); } };
+            peer.addEventListener('icegatheringstatechange', done);
+            done();
+          });
+          for (const line of (peer.localDescription?.sdp || '').split('\n')) {
+            const type = line.match(/ typ (\w+)/)?.[1];
+            if (type) types.add(type);
+          }
+          return [...types];
+        } finally { peer.close(); }
+      });
+      console.log('Public STUN candidate types', JSON.stringify(stun));
+      if (!stun.includes('srflx')) throw new Error('Public STUN did not return a server-reflexive candidate on this network');
+    }
     await student.getByRole('button', { name: /Turn off camera/ }).click();
     await expect(host.getByLabel("e2e_student's camera", { exact: true })).toHaveClass(/is-hidden/, { timeout: 15000 });
     await student.getByRole('button', { name: /Turn on camera/ }).click();

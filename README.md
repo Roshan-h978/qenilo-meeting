@@ -99,6 +99,7 @@ Free plan limits: the Render service sleeps after 15 minutes without traffic (th
 - Model pipeline: `python -m unittest discover -s ml -p "test_*.py"` (checks that Python computes exactly the same features as the browser, and that training and export work).
 - Browser media workflow: `npm run test:media` starts an isolated local API and Vite server with a temporary SQLite database. It checks two independent Chrome sessions, remote video frames and audio tracks, camera controls, study summaries, camera-enabled tracking and the public landing page. Install Google Chrome and the backend dependencies in `backend/.venv` first. Set `QENILO_TEST_PYTHON` to use a different Python executable.
 - Laptop devices: `npm run test:media -- --physical` also opens the default camera and microphone briefly and runs face tracking locally. It reports device access, microphone signal and face/frame counts. It does not record or upload media. Keep your face in view and speak during the check. The microphone signal can be absent in a quiet room.
+- Public STUN: `npm run test:media -- --internet` tests candidate gathering and reports the selected path for a same-laptop call. See [the pilot guide](ml/PILOT.md) for separate-network tests and local evaluation of independently labeled observations.
 
 The browser test uses simulated media for the two call participants. It cannot establish connectivity across separate networks or measure engagement accuracy. Those checks require consenting participants, separate devices and independently labeled observations.
 
