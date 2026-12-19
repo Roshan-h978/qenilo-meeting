@@ -99,6 +99,11 @@ class RoleTests(TestCase):
 
 
 class CourseApiTests(LearningFixture):
+    def test_guest_cannot_create_or_list_teaching_courses(self):
+        guest_api = ApiClient(make_user("guest", Profile.Role.GUEST))
+        self.assertEqual(guest_api.post("/api/learning/courses/", {"title": "Guest course"}).status_code, 403)
+        self.assertEqual(guest_api.get("/api/learning/courses/?scope=teaching").status_code, 403)
+
     def test_students_can_also_create_and_teach_their_own_courses(self):
         own = self.student_api.post("/api/learning/courses/", {"title": "Peer tutoring", "description": "Taught by a student"})
         self.assertEqual(own.status_code, 201)

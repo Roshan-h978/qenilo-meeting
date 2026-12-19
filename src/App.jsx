@@ -57,6 +57,7 @@ function App() {
   // Once the host copies the invite link, the invite pop-ups have done their job and close.
   const [linkCopied, setLinkCopied] = useState(false);
   const [leftMeetingTitle, setLeftMeetingTitle] = useState('');
+  const [leftAsHost, setLeftAsHost] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
   const [readyDialogOpen, setReadyDialogOpen] = useState(false);
   const [toast, setToast] = useToast();
@@ -66,13 +67,10 @@ function App() {
   const [inboxCount, setInboxCount] = useState(0);
   const isGuest = auth.user?.role === 'guest';
   const signedInUser = isGuest ? null : auth.user?.id ?? auth.user?.username;
-  const accountRole = auth.user?.role;
   useEffect(() => {
     if (!signedInUser || auth.loading) return undefined;
     const warmPages = () => {
-      const paths = accountRole === 'instructor' || accountRole === 'admin'
-        ? ['/api/learning/courses/?scope=teaching']
-        : ['/api/learning/courses/', '/api/learning/sessions/mine/'];
+      const paths = ['/api/learning/courses/?scope=teaching', '/api/learning/courses/', '/api/learning/sessions/mine/'];
       for (const path of paths) loadResource(path).catch(() => {});
     };
     if ('requestIdleCallback' in window) {
@@ -81,7 +79,7 @@ function App() {
     }
     const id = window.setTimeout(warmPages, 250);
     return () => window.clearTimeout(id);
-  }, [signedInUser, accountRole, auth.loading]);
+  }, [signedInUser, auth.loading]);
   useEffect(() => {
     if (!signedInUser) { setInboxCount(0); return undefined; }
     let cancelled = false;
@@ -278,6 +276,7 @@ function App() {
 
   const finishMeeting = () => {
     if (!instantRoom) { endLocalMeeting('You left the meeting. Notes saved to Recent.'); return; }
+    setLeftAsHost(isHost && !isGuest);
     rooms.leaveRoom(instantRoom.code);
     setLeftMeetingTitle(meeting.title || instantRoom.title || '');
     endLocalMeeting('', { rejoinCode: instantRoom.code });
@@ -328,12 +327,12 @@ function App() {
   };
   const role = auth.user?.role;
   // Everyone who is signed in can teach their own courses; the role only picks the default start page.
-  const teaches = Boolean(auth.user);
+  const teaches = Boolean(auth.user && !isGuest);
   const prefersTeaching = role === 'instructor' || role === 'admin';
-  const learningPages = new Set(['learn', 'progress', 'inbox', 'course', 'study', 'summary', 'teach', 'course-editor', 'live-class', 'lesson-analytics']);
-  const teachingPages = new Set(['teach', 'course-editor', 'live-class', 'lesson-analytics']);
+  const learningPages = new Set(['learn', 'progress', 'inbox', 'course', 'study', 'summary', 'teach', 'new-course', 'course-editor', 'live-class', 'lesson-analytics']);
+  const teachingPages = new Set(['teach', 'new-course', 'course-editor', 'live-class', 'lesson-analytics']);
 
-  // Learning pages need an account; teaching pages need an instructor account.
+  // Registered accounts can learn and teach their own courses.
   useEffect(() => {
     if (auth.loading) return;
     if (learningPages.has(page) && isGuest) {
@@ -365,6 +364,7 @@ function App() {
     onOpenInbox: isGuest ? undefined : () => setPage('inbox'),
     inboxCount,
     onOpenTeach: isGuest ? undefined : () => setPage('teach'),
+    onCreateCourse: teaches ? () => navigate('new-course') : undefined,
     onOpenMeetings: () => setPage('meetings'),
     onOpenRecent: () => setPage('recent'),
     onOpenCalendar: () => setPage('calendar'),
@@ -388,6 +388,7 @@ function App() {
 
     if (page === 'left') return <Suspense fallback={meetingFallback}><LeftPage
       title={leftMeetingTitle}
+      onCreateCourse={leftAsHost && teaches ? () => navigate('new-course') : undefined}
       onRejoin={() => navigate('join', { code: route.params.code.toUpperCase() })}
       onHome={() => navigate('meetings')}
     /></Suspense>;
@@ -417,6 +418,7 @@ function App() {
     if (page === 'study') return <Suspense fallback={pageFallback}><StudyPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;
     if (page === 'summary') return <Suspense fallback={pageFallback}><SummaryPage key={route.params.sessionId} sessionId={route.params.sessionId} {...learningProps}/></Suspense>;
     if (page === 'teach' && teaches) return <Suspense fallback={pageFallback}><TeachPage {...learningProps}/></Suspense>;
+    if (page === 'new-course' && teaches) return <Suspense fallback={pageFallback}><TeachPage {...learningProps} startCreating/></Suspense>;
     if (page === 'course-editor' && teaches) return <Suspense fallback={pageFallback}><CourseEditorPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
     if (page === 'live-class' && teaches) return <Suspense fallback={pageFallback}><LiveClassPage key={route.params.courseId} courseId={route.params.courseId} {...learningProps}/></Suspense>;
     if (page === 'lesson-analytics' && teaches) return <Suspense fallback={pageFallback}><LessonAnalyticsPage key={route.params.lessonId} lessonId={route.params.lessonId} {...learningProps}/></Suspense>;

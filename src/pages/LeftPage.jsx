@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 const AUTO_RETURN_SECONDS = 60;
 
 /** Shown right after someone leaves a call, so a mis-tap or a dropped connection is one click away from rejoining. */
-export default function LeftPage({ title, onRejoin, onHome }) {
+export default function LeftPage({ title, onRejoin, onHome, onCreateCourse }) {
   const [secondsLeft, setSecondsLeft] = useState(AUTO_RETURN_SECONDS);
 
   useEffect(() => {
@@ -23,6 +23,7 @@ export default function LeftPage({ title, onRejoin, onHome }) {
       <p className="mt-muted">Your notes were saved to Recent. Returning to your meetings in {secondsLeft} s.</p>
       <div className="mt-left-actions">
         <button type="button" className="mt-primary" onClick={onRejoin} autoFocus><Icon name="video" size={17}/>Rejoin</button>
+        {onCreateCourse && <button type="button" className="mt-link-button" onClick={onCreateCourse}><Icon name="book" size={17}/>Create a course</button>}
         <button type="button" className="mt-link-button" onClick={onHome}>Return to meetings</button>
       </div>
     </main>

@@ -19,7 +19,7 @@ export default function PageHeader({ sectionLinks, onHome, activePage, upcomingC
   ];
   const menuItems = username ? [
     onOpenLearn && { id: 'learn', label: 'Learn', icon: 'learn', onClick: onOpenLearn },
-    onOpenTeach && { id: 'teach', label: 'Teach', icon: 'book', onClick: onOpenTeach },
+    onOpenTeach && { id: 'teach', label: 'My courses', icon: 'book', onClick: onOpenTeach },
     onOpenInbox && { id: 'inbox', label: 'Teacher inbox', icon: 'bell', onClick: onOpenInbox, count: inboxCount },
     onOpenProgress && { id: 'progress', label: 'Progress', icon: 'chart', onClick: onOpenProgress },
     { id: 'settings', label: 'Settings', icon: 'settings', onClick: onOpenSettings },

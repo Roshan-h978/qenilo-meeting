@@ -8,6 +8,7 @@ const ROUTES = [
   ['course', /^\/courses\/(?<courseId>\d+)$/],
   ['study', /^\/study\/(?<lessonId>\d+)$/],
   ['summary', /^\/summaries\/(?<sessionId>[0-9a-f-]{36})$/],
+  ['new-course', /^\/teach\/new$/],
   ['teach', /^\/teach$/],
   ['course-editor', /^\/teach\/courses\/(?<courseId>\d+)$/],
   ['live-class', /^\/teach\/courses\/(?<courseId>\d+)\/live$/],
@@ -39,6 +40,7 @@ export function routePath(name, params = {}) {
     case 'study': return `/study/${params.lessonId}`;
     case 'summary': return `/summaries/${params.sessionId}`;
     case 'course-editor': return `/teach/courses/${params.courseId}`;
+    case 'new-course': return '/teach/new';
     case 'live-class': return `/teach/courses/${params.courseId}/live`;
     case 'meeting': return params.code ? `/meeting/${params.code}` : '/meeting';
     case 'join': return `/join/${params.code}`;

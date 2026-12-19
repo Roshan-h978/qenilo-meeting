@@ -1,12 +1,13 @@
 from rest_framework.exceptions import NotFound, PermissionDenied
 
+from config.permissions import is_guest
 from learning.models import Course, Enrollment, Lesson, StudySession
 
 
 def is_instructor(user):
     """Every signed-in account can teach: students may create and run their own courses too.
     Course changes stay limited to each course's own instructor (see can_manage_course)."""
-    return bool(user and user.is_authenticated and user.is_active)
+    return bool(user and user.is_authenticated and user.is_active and not is_guest(user))
 
 
 def can_manage_course(user, course):

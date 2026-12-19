@@ -257,6 +257,7 @@ function LessonRow({ summary, index, analytics, navigate, onChanged, onToast }) 
             <div><span>Simpler explanation</span><strong>{lesson.simplifiedNotes ? 'Added' : 'Not added — the simpler-explanation help is skipped'}</strong></div>
           </div>
           <button className="learn-button" type="button" onClick={() => setEditing(true)}><Icon name="edit" size={15}/>Edit lesson</button>
+          <button className="learn-button" type="button" onClick={() => navigate('lesson-analytics', { lessonId: summary.id })}><Icon name="analytics" size={15}/>Engagement analytics</button>
           <QuestionsEditor lesson={lesson} onChanged={async () => { await detail.reload(); onChanged(); }}/>
         </>)}
     </div>}
@@ -291,6 +292,10 @@ export default function CourseEditorPage({ courseId, navigation, navigate, toast
         actions={<button className="learn-button is-primary" type="button" onClick={() => navigate('live-class', { courseId })}><Icon name="live" size={16}/>Live class view</button>}
       />
       <CourseDetailsForm course={course} onSaved={message => { onToast(message); reload(); }} onDeleted={() => { onToast('Course deleted'); navigate('teach'); }}/>
+      <section className="learn-panel" aria-labelledby="engagement-title">
+        <h2 className="panel-title" id="engagement-title">Student engagement analysis</h2>
+        <p>Students can optionally enable on-device face tracking when studying. Open Live class view for current estimates or a lesson’s engagement analytics for historical results. Estimates can be inaccurate and should be considered alongside student feedback.</p>
+      </section>
       <section className="learn-panel" aria-labelledby="lessons-title">
         <div className="panel-head"><h2 className="panel-title" id="lessons-title">Lessons</h2>{!adding && <button className="learn-button" type="button" onClick={() => setAdding(true)}><Icon name="plus" size={15}/>Add lesson</button>}</div>
         {adding && <LessonForm courseId={courseId} onCancel={() => setAdding(false)} onSaved={message => { setAdding(false); onToast(message); refresh(); }}/>}
