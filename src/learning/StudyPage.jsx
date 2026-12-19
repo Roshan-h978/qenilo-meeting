@@ -127,7 +127,7 @@ function SelfReportCard({ onSubmit, onSkip }) {
 
 // ---------- Focus side panel ----------
 
-function FocusPanel({ live, detector, cameraOn, canUseCamera, onToggleCamera, preview }) {
+function FocusPanel({ live, detector, cameraOn, canUseCamera, onToggleCamera, onRetry, preview }) {
   const previewRef = useRef(null);
   const [showPreview, setShowPreview] = useState(false);
   const [debug, setDebug] = useState(false);
@@ -153,6 +153,10 @@ function FocusPanel({ live, detector, cameraOn, canUseCamera, onToggleCamera, pr
       {detector.fps > 0 ? ` · ${detector.fps} frames/s` : ''}
       {detector.fps > 0 && detector.fps < 10 ? ' · Low frame rate may reduce reliability.' : ''}
     </p>}
+    {cameraOn && detector.status === 'ready' && detector.faceVisible != null && <p className="focus-note" role="status">
+      {detector.faceVisible ? 'Face visible' : 'Face not visible. Check lighting and move into the camera frame.'}
+    </p>}
+    {cameraOn && detector.status === 'error' && <button className="learn-button" type="button" onClick={onRetry}>Retry face tracking</button>}
     {canUseCamera && <button className="learn-button is-quiet is-wide" type="button" onClick={onToggleCamera}><Icon name={cameraOn ? 'cameraOff' : 'camera'} size={16}/>{cameraOn ? 'Turn camera off' : 'Turn camera on'}</button>}
     {cameraOn && detector.stream && <>
       <button className="learn-link" type="button" onClick={() => setShowPreview(value => !value)}>{showPreview ? 'Hide my camera' : 'Show my camera'}</button>
@@ -192,6 +196,7 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
   const [notesTab, setNotesTab] = useState('notes');
   const [lessonEnded, setLessonEnded] = useState(false);
   const [confirmFinish, setConfirmFinish] = useState(false);
+  const [mobileFocusOpen, setMobileFocusOpen] = useState(false);
   const [nextLessonId, setNextLessonId] = useState(null);
   const [syncError, setSyncError] = useState('');
 
@@ -494,6 +499,12 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
         </>}
         {intervention?.kind === KIND.SIMPLIFY && <InterventionCard intervention={intervention} hasSimplified={Boolean(lesson.simplifiedNotes)} onAnswer={answerCheckpoint} onResolve={resolveIntervention} onContinue={closeIntervention}/>}
         {lessonEnded && <div className="lesson-ended"><Icon name="check" size={18}/><span>You reached the end of the video.</span><button className="learn-button is-primary" type="button" onClick={() => setConfirmFinish(true)}>See my focus summary</button></div>}
+        <div className="mobile-focus-panel">
+          <button className="learn-button" type="button" aria-expanded={mobileFocusOpen} onClick={() => setMobileFocusOpen(value => !value)}>
+            <Icon name="camera" size={16}/>Focus controls <StatePill state={live.state}/>
+          </button>
+          {mobileFocusOpen && <FocusPanel live={live} detector={detector} cameraOn={cameraOn} canUseCamera={consentGiven} onToggleCamera={() => setCameraOn(value => !value)} onRetry={() => setCameraAttempt(value => value + 1)} preview={preview}/>}
+        </div>
         <section className="study-notes" ref={notesRef} aria-label="Lesson notes">
           <div className="study-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={notesTab === 'notes'} className={notesTab === 'notes' ? 'is-active' : ''} onClick={() => setNotesTab('notes')}>Notes</button>
@@ -507,7 +518,7 @@ export default function StudyPage({ lessonId, navigation, navigate, toast, onToa
         </nav>
       </div>
       <div className="study-side">
-        <FocusPanel live={live} detector={detector} cameraOn={cameraOn} canUseCamera={consentGiven} preview={preview} onToggleCamera={() => setCameraOn(value => !value)}/>
+        <FocusPanel live={live} detector={detector} cameraOn={cameraOn} canUseCamera={consentGiven} preview={preview} onToggleCamera={() => setCameraOn(value => !value)} onRetry={() => setCameraAttempt(value => value + 1)}/>
         {selfReportOpen && <SelfReportCard onSubmit={submitSelfReport} onSkip={() => setSelfReportOpen(false)}/>}
         <ErrorNotice message={syncError}/>
         <AskTeacherPanel lessonId={lessonId} getVideoSeconds={() => videoRef.current?.currentTime ?? null} onToast={onToast}/>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { RuleClassifier, stateFromScore } from '../src/engagement/classifier.js';
+import { OnnxClassifier, RuleClassifier, stateFromScore } from '../src/engagement/classifier.js';
 import { eyeAspectRatio, frameFeatures, headPose, LEFT_EYE } from '../src/engagement/features.js';
 import { decideIntervention, KIND, pickQuestion, shouldAskSelfReport } from '../src/engagement/policy.js';
 import { EngagementTracker } from '../src/engagement/tracker.js';
@@ -29,6 +29,17 @@ test('head pose reads yaw from a rotation about the vertical axis', () => {
 
 test('a result without a face is reported as no face', () => {
   assert.deepEqual(frameFeatures({ faceLandmarks: [] }), { face: false });
+  assert.equal(eyeAspectRatio([], LEFT_EYE), null);
+});
+
+test('model inference errors fall back to the rule classifier', async () => {
+  const model = new OnnxClassifier({
+    ort: { Tensor: class {} },
+    session: { inputNames: ['input'], run: async () => { throw new Error('unavailable'); } },
+  }, { classes: ['disengaged', 'partially_engaged', 'engaged'] });
+  const result = await model.predict({ face_ratio: 1, head_away_ratio: 0, gaze_off_ratio: 0, eyes_closed_ratio: 0 });
+  assert.equal(result.state, 'engaged');
+  assert.equal(model.name, 'rules-v1');
 });
 
 test('window features match the shared fixture used by the Python trainer', () => {

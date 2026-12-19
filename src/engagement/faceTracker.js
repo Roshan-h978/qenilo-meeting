@@ -8,6 +8,7 @@ const WASM_PATH = '/vendor/mediapipe/wasm';
 const TARGET_FPS = 15;
 
 let landmarkerPromise = null;
+let preferCpu = false;
 
 async function createLandmarker(delegate) {
   const fileset = await FilesetResolver.forVisionTasks(WASM_PATH);
@@ -22,36 +23,53 @@ async function createLandmarker(delegate) {
 
 export function loadFaceLandmarker() {
   // Prefer the GPU and fall back to the CPU on laptops without WebGL support.
-  landmarkerPromise ??= createLandmarker('GPU').catch(() => createLandmarker('CPU'));
+  landmarkerPromise ??= preferCpu ? createLandmarker('CPU') : createLandmarker('GPU').catch(() => createLandmarker('CPU'));
   landmarkerPromise.catch(() => { landmarkerPromise = null; });
   return landmarkerPromise;
+}
+
+/** Release a failed tracker and use the CPU on the next retry. */
+export function resetFaceLandmarker() {
+  const previous = landmarkerPromise;
+  landmarkerPromise = null;
+  preferCpu = true;
+  previous?.then(landmarker => landmarker.close()).catch(() => {});
 }
 
 /**
  * Calls onFrame({ t, ...features }) about 15 times a second while the video plays.
  * Returns a stop function. Frames are processed in memory only and never stored or sent.
  */
-export function startFaceTracking(video, landmarker, onFrame, onFps) {
+export function startFaceTracking(video, landmarker, onFrame, onFps, onError) {
   let stopped = false;
   let handle = 0;
   let lastRun = 0;
   let lastVideoTime = -1;
   let frames = 0;
+  let failures = 0;
+  let minInterval = 1000 / TARGET_FPS;
   let fpsWindowStart = performance.now();
-  const interval = 1000 / TARGET_FPS;
 
   const tick = now => {
     if (stopped) return;
     handle = requestAnimationFrame(tick);
-    if (now - lastRun < interval || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    if (now - lastRun < minInterval || video.readyState < 2 || video.currentTime === lastVideoTime) return;
     lastRun = now;
     lastVideoTime = video.currentTime;
     try {
       const result = landmarker.detectForVideo(video, now);
       const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1;
       onFrame({ t: now / 1000, ...frameFeatures(result, aspect) });
+      failures = 0;
+      // Leave time for input and rendering on slower devices.
+      minInterval = Math.max(1000 / TARGET_FPS, Math.min(500, (performance.now() - now) * 2));
     } catch (error) {
-      console.warn('Face tracking frame skipped:', error);
+      failures += 1;
+      if (failures >= 5) {
+        stopped = true;
+        cancelAnimationFrame(handle);
+        onError?.(error);
+      }
       return;
     }
     frames += 1;

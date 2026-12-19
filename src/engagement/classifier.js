@@ -65,15 +65,22 @@ export class OnnxClassifier {
   }
 
   async predict(features) {
-    if (features.face_ratio < spec.thresholds.minFaceRatio) return this.fallback.predict(features);
-    const { ort, session } = this.session;
-    const input = new ort.Tensor('float32', Float32Array.from(toVector(features)), [1, FEATURE_NAMES.length]);
-    const outputs = await session.run({ [session.inputNames[0]]: input });
-    const probabilityOutput = outputs[session.outputNames[1]] ?? outputs[session.outputNames[0]];
-    const probabilities = readProbabilities(probabilityOutput, this.metadata.classes);
-    const score = clamp((probabilities[ENGAGED] ?? 0) + 0.5 * (probabilities[PARTIAL] ?? 0));
-    const state = Object.entries(probabilities).sort((a, b) => b[1] - a[1])[0][0];
-    return { state, score, probabilities, cause: dominantCause(features) };
+    if (this.failed || features.face_ratio < spec.thresholds.minFaceRatio) return this.fallback.predict(features);
+    try {
+      const { ort, session } = this.session;
+      const input = new ort.Tensor('float32', Float32Array.from(toVector(features)), [1, FEATURE_NAMES.length]);
+      const outputs = await session.run({ [session.inputNames[0]]: input });
+      const probabilityOutput = outputs[session.outputNames[1]] ?? outputs[session.outputNames[0]];
+      const probabilities = readProbabilities(probabilityOutput, this.metadata.classes);
+      if (!Object.values(probabilities).every(Number.isFinite) || !Object.keys(probabilities).length) throw new Error('Invalid model output');
+      const score = clamp((probabilities[ENGAGED] ?? 0) + 0.5 * (probabilities[PARTIAL] ?? 0));
+      const state = Object.entries(probabilities).sort((a, b) => b[1] - a[1])[0][0];
+      return { state, score, probabilities, cause: dominantCause(features) };
+    } catch {
+      this.failed = true;
+      this.name = this.fallback.name;
+      return this.fallback.predict(features);
+    }
   }
 }
 

@@ -246,6 +246,7 @@
 .focus-debug { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; width: 100%; margin: 0; font-size: 12px; }
 .focus-debug dt { color: var(--learn-muted); }
 .focus-debug dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.mobile-focus-panel { display: none; }
 
 /* ---------- Interventions ---------- */
 .intervention-card { width: min(520px, 100%); padding: 22px; border: 1px solid var(--q-line); border-radius: 18px; background: var(--q-surface); box-shadow: var(--q-shadow-lg); animation: page-arrive .35s ease both; }
@@ -400,6 +401,10 @@
   .learn-content { padding: 28px 18px 48px; }
   .learn-title-row { flex-direction: column; align-items: flex-start; }
   .study-mode-choice, .form-grid, .role-choice { grid-template-columns: 1fr; }
+  .mobile-focus-panel { display: grid; gap: 10px; }
+  .mobile-focus-panel > button { justify-content: space-between; min-height: 44px; flex-wrap: wrap; }
+  .study-side > .focus-panel { display: none; }
+  .mobile-focus-panel .learn-button, .focus-panel .learn-button { min-height: 44px; }
   .summary-list-stats { display: none; }
   .editor-lesson-body { padding-left: 18px; }
   .editor-lesson-row { flex-wrap: wrap; }

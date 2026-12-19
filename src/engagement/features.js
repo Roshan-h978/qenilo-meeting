@@ -12,7 +12,7 @@ function distance(a, b, aspect) {
 /** Eye aspect ratio (Soukupová & Čech, 2016): falls towards 0 as the eye closes. */
 export function eyeAspectRatio(landmarks, indices, aspect = 1) {
   const [p1, p2, p3, p4, p5, p6] = indices.map(index => landmarks[index]);
-  if (!p1 || !p4) return null;
+  if (![p1, p2, p3, p4, p5, p6].every(point => point && Number.isFinite(point.x) && Number.isFinite(point.y))) return null;
   const width = distance(p1, p4, aspect);
   if (width === 0) return null;
   return (distance(p2, p6, aspect) + distance(p3, p5, aspect)) / (2 * width);

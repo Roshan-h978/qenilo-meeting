@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadBestClassifier } from '../engagement/classifier.js';
-import { loadFaceLandmarker, startFaceTracking } from '../engagement/faceTracker.js';
+import { loadFaceLandmarker, resetFaceLandmarker, startFaceTracking } from '../engagement/faceTracker.js';
 import { calibrationBaseline, FrameWindow } from '../engagement/window.js';
 
 function cameraErrorMessage(error) {
@@ -20,6 +20,7 @@ export default function useEngagementDetector(enabled) {
   const [error, setError] = useState('');
   const [stream, setStream] = useState(null);
   const [fps, setFps] = useState(0);
+  const [faceVisible, setFaceVisible] = useState(null);
   const [classifierName, setClassifierName] = useState('');
   const videoRef = useRef(null);
   const windowRef = useRef(new FrameWindow());
@@ -37,18 +38,21 @@ export default function useEngagementDetector(enabled) {
     let cancelled = false;
     let stopTracking = null;
     let mediaStream = null;
+    let lastFace = null;
+    let faceStreak = 0;
     const video = document.createElement('video');
     video.muted = true;
     video.playsInline = true;
     videoRef.current = video;
     setStatus('starting');
     setError('');
+    setFaceVisible(null);
 
     (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot open the camera.');
         mediaStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false });
-        if (cancelled) return;
+        if (cancelled) { mediaStream.getTracks().forEach(track => track.stop()); return; }
         video.srcObject = mediaStream;
         await video.play();
         const [landmarker, classifier] = await Promise.all([loadFaceLandmarker(), classifierRef.current ?? loadBestClassifier()]);
@@ -57,10 +61,30 @@ export default function useEngagementDetector(enabled) {
         setClassifierName(classifier.name);
         windowRef.current.clear();
         stopTracking = startFaceTracking(video, landmarker, frame => {
+          if (lastFace === frame.face) faceStreak += 1;
+          else { lastFace = frame.face; faceStreak = 1; }
+          if (faceStreak === 3) setFaceVisible(frame.face);
           lastFrameRef.current = frame;
           windowRef.current.push(frame);
           calibrationRef.current?.push(frame);
-        }, value => setFps(Math.round(value)));
+        }, value => setFps(Math.round(value)), () => {
+          resetFaceLandmarker();
+          mediaStream?.getTracks().forEach(track => track.stop());
+          setStream(null);
+          setFaceVisible(null);
+          setFps(0);
+          setError('Face tracking stopped. Retry or continue without the camera.');
+          setStatus('error');
+        });
+        mediaStream.getVideoTracks()[0]?.addEventListener('ended', () => {
+          if (cancelled) return;
+          stopTracking?.();
+          setStream(null);
+          setFaceVisible(null);
+          setFps(0);
+          setError('The camera was disconnected. Reconnect it and retry, or continue without it.');
+          setStatus('error');
+        }, { once: true });
         setStream(mediaStream);
         setStatus('ready');
       } catch (startError) {
@@ -77,6 +101,7 @@ export default function useEngagementDetector(enabled) {
       mediaStream?.getTracks().forEach(track => track.stop());
       video.srcObject = null;
       setStream(null);
+      setFaceVisible(null);
       lastFrameRef.current = null;
     };
   }, [enabled]);
@@ -102,6 +127,7 @@ export default function useEngagementDetector(enabled) {
     if (!latest || performance.now() / 1000 - latest.t > 2) return null;
     const features = windowRef.current.features(baselineRef.current);
     const prediction = await classifierRef.current.predict(features);
+    setClassifierName(classifierRef.current.name);
     return { ...prediction, features };
   }, [status]);
 
@@ -110,6 +136,7 @@ export default function useEngagementDetector(enabled) {
     error,
     stream,
     fps,
+    faceVisible,
     classifierName,
     baseline: baselineRef,
     lastFrame: lastFrameRef,
