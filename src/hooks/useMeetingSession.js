@@ -81,6 +81,12 @@ export default function useMeetingSession({ settings, active, onToast }) {
       setShareActive(false);
     };
     const { micOn: wantMic, cameraOn: wantCamera } = mediaChoiceRef.current;
+    // JoinPage already obtained and previewed the camera. Reuse it and request only any missing
+    // microphone track so video can start without reopening the camera after the room request.
+    const existingTracks = localStreamRef.current?.getTracks().filter(track => track.readyState === 'live') || [];
+    const hasAudio = existingTracks.some(track => track.kind === 'audio');
+    const hasVideo = existingTracks.some(track => track.kind === 'video');
+    if ((!wantMic || hasAudio) && (!wantCamera || hasVideo)) return releaseStreams;
     if (!wantMic && !wantCamera) return releaseStreams;
     if (!navigator.mediaDevices?.getUserMedia) {
       onToast('This browser does not support camera and microphone access');
@@ -88,20 +94,21 @@ export default function useMeetingSession({ settings, active, onToast }) {
       setCameraOn(false);
       return releaseStreams;
     }
-    navigator.mediaDevices.getUserMedia({ audio: wantMic ? audioConstraints() : false, video: wantCamera ? CAMERA_CONSTRAINTS : false })
+    navigator.mediaDevices.getUserMedia({ audio: wantMic && !hasAudio ? audioConstraints() : false, video: wantCamera && !hasVideo ? CAMERA_CONSTRAINTS : false })
       .then(stream => {
         if (cancelled) {
           stream.getTracks().forEach(track => track.stop());
           return;
         }
-        localStreamRef.current = stream;
-        setLocalStream(stream);
+        const combined = new MediaStream([...existingTracks, ...stream.getTracks()]);
+        localStreamRef.current = combined;
+        setLocalStream(combined);
       })
       .catch(() => {
         if (cancelled) return;
         onToast('Allow camera and microphone access in your browser to use those devices');
-        setMicOn(false);
-        setCameraOn(false);
+        if (wantMic && !hasAudio) setMicOn(false);
+        if (wantCamera && !hasVideo) setCameraOn(false);
       });
     return () => {
       cancelled = true;
@@ -121,6 +128,9 @@ export default function useMeetingSession({ settings, active, onToast }) {
       cameraOn: media?.cameraOn ?? settings.cameraOn,
     };
     mediaChoiceRef.current = choice;
+    const suppliedStream = typeof MediaStream !== 'undefined' && media?.stream instanceof MediaStream ? media.stream : null;
+    localStreamRef.current = suppliedStream;
+    setLocalStream(suppliedStream);
     setTitle(nextTitle);
     setStartedAt(Date.now());
     setMicOn(choice.micOn);

@@ -150,6 +150,7 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
         connection,
         polite: Number(user?.id) > Number(userId),
         makingOffer: false,
+        needsNegotiation: false,
         ignoreOffer: false,
         isSettingRemoteAnswerPending: false,
         pendingCandidates: [],
@@ -211,8 +212,13 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           }, 2000);
         }
       };
-      connection.onnegotiationneeded = async () => {
-        if (connection.signalingState !== 'stable') return;
+      const negotiate = async () => {
+        if (disposed || connection.signalingState === 'closed') return;
+        if (peer.makingOffer || connection.signalingState !== 'stable') {
+          peer.needsNegotiation = true;
+          return;
+        }
+        peer.needsNegotiation = false;
         try {
           peer.makingOffer = true;
           await connection.setLocalDescription();
@@ -221,7 +227,15 @@ export default function useRealtimeRoom({ room, user, active, localStream, scree
           updatePeerStatus(userId, 'failed');
         } finally {
           peer.makingOffer = false;
+          if (peer.needsNegotiation && connection.signalingState === 'stable') queueMicrotask(negotiate);
         }
+      };
+      connection.onnegotiationneeded = () => {
+        peer.needsNegotiation = true;
+        void negotiate();
+      };
+      connection.onsignalingstatechange = () => {
+        if (peer.needsNegotiation && !peer.makingOffer && connection.signalingState === 'stable') void negotiate();
       };
 
       if (attachTracks) {

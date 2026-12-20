@@ -202,7 +202,7 @@ function App() {
 
   const openJoinedRoom = async (normalizedCode, media) => {
     const room = await rooms.joinRoom(normalizedCode);
-    if (!room) return;
+    if (!room) return false;
     setInstantRoom(room);
     setJoinCodeDraft('');
     if (meeting.start(room.title, undefined, media)) {
@@ -210,9 +210,11 @@ function App() {
       setHandRaised(false);
       setReadyDialogOpen(false);
       navigate('meeting', { code: room.code });
+      return true;
     } else {
       await rooms.leaveRoom(room.code);
       setInstantRoom(null);
+      return false;
     }
   };
 
@@ -405,8 +407,8 @@ function App() {
       busy={rooms.busy}
       onJoin={async ({ guestName, ...media }) => {
         const code = route.params.code.toUpperCase();
-        if (!auth.user && !(await auth.joinAsGuest(guestName, code))) return;
-        await openJoinedRoom(code, media);
+        if (!auth.user && !(await auth.joinAsGuest(guestName, code))) return false;
+        return openJoinedRoom(code, media);
       }}
       onBack={() => navigate('meetings')}
       toast={toast}

@@ -49,13 +49,13 @@ export default function CourseAIDraft({ course, onClose, onSaved }) {
     finally { setBusy(false); }
   };
 
-  return <Modal title={review ? 'Review Grok draft' : 'Generate with Grok'} onClose={() => { if (!busy) onClose(); }}>
+  return <Modal title={review ? 'Review AI draft' : 'Generate with AI'} onClose={() => { if (!busy) onClose(); }}>
     {available === null ? <Loading variant="inline"/> : !available ? <>
-      <ErrorNotice message={error || 'Course AI is unavailable. Ask the administrator to configure the Grok API key.'}/>
+      <ErrorNotice message={error || 'Course AI is unavailable. Ask the administrator to configure the Groq API key.'}/>
       <button className="learn-button" type="button" onClick={() => { setAvailable(null); setError(''); setCheckAttempt(value => value + 1); }}>Check again</button>
       <button className="learn-button" type="button" onClick={onClose}>Close</button>
     </> : !review ? <form className="learn-form" onSubmit={generate}>
-      <p>Grok receives your topic, audience and level to prepare an editable draft. Review its accuracy before using it.</p>
+      <p>Groq receives your topic, audience and level to prepare an editable draft. Review its accuracy before using it.</p>
       <label>Topic or instructions<textarea required maxLength={500} rows={3} value={topic} onChange={event => setTopic(event.target.value)}/></label>
       <label>Audience<input required maxLength={200} value={audience} onChange={event => setAudience(event.target.value)} placeholder="e.g. first-year computing students"/></label>
       <label>Level<select value={level} onChange={event => setLevel(event.target.value)}>{['beginner', 'intermediate', 'advanced'].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
