@@ -124,7 +124,17 @@ def course_ai(request):
         validated = CourseDraft(data=draft)
         if not validated.is_valid() or len(draft["lessons"]) != serializer.validated_data["lesson_count"]:
             raise ValueError("Invalid draft")
-    except (HTTPError, URLError, TimeoutError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except HTTPError as error:
+        logger.warning("Course AI provider returned HTTP %s", error.code)
+        if error.code == 429:
+            return Response({"detail": "Grok is busy or its usage limit was reached. Try again later or contact the administrator."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if error.code in (401, 403):
+            return Response({"detail": "Grok access was rejected. Ask the administrator to check the API key and model access."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({"detail": "Grok could not process the request. Try again or create the course manually."}, status=status.HTTP_502_BAD_GATEWAY)
+    except (TimeoutError, URLError) as error:
+        logger.warning("Course AI connection failed (%s)", type(error).__name__)
+        return Response({"detail": "Grok could not be reached in time. Try fewer lessons or try again later."}, status=status.HTTP_504_GATEWAY_TIMEOUT)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
         logger.warning("Course AI request failed (%s)", type(error).__name__)
         return Response({"detail": "Grok could not return a valid draft. Please try again or create the course manually."}, status=status.HTTP_502_BAD_GATEWAY)
     return Response({"draft": validated.validated_data})

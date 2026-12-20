@@ -5,6 +5,7 @@ import { ErrorNotice, Loading, Modal } from './ui.jsx';
 /** Generate a private draft, review every field, then explicitly save it. */
 export default function CourseAIDraft({ course, onClose, onSaved }) {
   const [available, setAvailable] = useState(null);
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [topic, setTopic] = useState(course?.title ?? '');
   const [audience, setAudience] = useState('');
   const [level, setLevel] = useState('beginner');
@@ -19,7 +20,7 @@ export default function CourseAIDraft({ course, onClose, onSaved }) {
     api('/api/learning/courses/ai/').then(result => { if (active) setAvailable(result.available); })
       .catch(requestError => { if (active) { setError(requestError.message); setAvailable(false); } });
     return () => { active = false; };
-  }, []);
+  }, [checkAttempt]);
 
   const generate = async event => {
     event.preventDefault();
@@ -51,6 +52,7 @@ export default function CourseAIDraft({ course, onClose, onSaved }) {
   return <Modal title={review ? 'Review Grok draft' : 'Generate with Grok'} onClose={() => { if (!busy) onClose(); }}>
     {available === null ? <Loading variant="inline"/> : !available ? <>
       <ErrorNotice message={error || 'Course AI is unavailable. Ask the administrator to configure the Grok API key.'}/>
+      <button className="learn-button" type="button" onClick={() => { setAvailable(null); setError(''); setCheckAttempt(value => value + 1); }}>Check again</button>
       <button className="learn-button" type="button" onClick={onClose}>Close</button>
     </> : !review ? <form className="learn-form" onSubmit={generate}>
       <p>Grok receives your topic, audience and level to prepare an editable draft. Review its accuracy before using it.</p>

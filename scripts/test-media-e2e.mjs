@@ -53,6 +53,8 @@ async function login(context, username) {
 }
 
 async function receivedVideo(page, name) {
+  // Chrome may suspend rendering video in a background tab.
+  await page.bringToFront();
   const remote = page.getByLabel(name + "'s camera", { exact: true });
   await expect(remote).toBeVisible({ timeout: 45000 });
   await expect.poll(() => remote.evaluate(element => ({
@@ -60,8 +62,8 @@ async function receivedVideo(page, name) {
     frames: element.getVideoPlaybackQuality?.().totalVideoFrames ?? 0,
     audio: element.srcObject?.getAudioTracks().filter(track => track.readyState === 'live').length ?? 0,
   })), { timeout: 45000 }).toMatchObject({ audio: 1 });
-  await expect.poll(() => remote.evaluate(element => element.videoWidth), { timeout: 45000 }).toBeGreaterThan(0);
-  await expect.poll(() => remote.evaluate(element => element.getVideoPlaybackQuality().totalVideoFrames), { timeout: 45000 }).toBeGreaterThan(0);
+  await expect.poll(() => remote.evaluate(element => element.videoWidth), { timeout: 45000, message: 'Remote video should have a decoded size' }).toBeGreaterThan(0);
+  await expect.poll(() => remote.evaluate(element => element.getVideoPlaybackQuality().totalVideoFrames), { timeout: 45000, message: 'Remote video should render frames' }).toBeGreaterThan(0);
 }
 
 async function testCalls() {
@@ -125,8 +127,9 @@ async function testCalls() {
     await student.getByRole('button', { name: /Turn on camera/ }).click();
     await receivedVideo(host, 'e2e_student');
     console.log('PASS remote camera off/on recovery');
+    let aiAvailable = false;
     await hostContext.route('**/api/learning/courses/ai/', route => {
-      if (route.request().method() === 'GET') return route.fulfill({ json: { available: true } });
+      if (route.request().method() === 'GET') return route.fulfill({ json: { available: aiAvailable } });
       return route.fulfill({ json: { draft: { title: 'AI test course', description: 'A course draft.', lessons: [
         { title: 'AI test lesson', notes: 'Lesson notes.', simplified_notes: 'Simple notes.', questions: [
           { prompt: 'Choose the answer', choices: ['First', 'Second'], correct_index: 0, explanation: 'The first answer.' },
@@ -135,6 +138,9 @@ async function testCalls() {
     });
     await host.goto(origin + '/#/teach');
     await host.getByRole('button', { name: 'Generate with Grok' }).click();
+    await expect(host.getByRole('button', { name: 'Check again' })).toBeVisible();
+    aiAvailable = true;
+    await host.getByRole('button', { name: 'Check again' }).click();
     await host.getByLabel('Topic or instructions').fill('Databases');
     await host.getByLabel('Audience').fill('Students');
     await host.getByLabel('Number of lessons').selectOption('1');
