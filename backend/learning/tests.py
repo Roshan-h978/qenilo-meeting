@@ -10,7 +10,7 @@ from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, TransactionTestCase, override_settings
 
-from accounts.models import Profile
+from accounts.models import AuditEvent, Profile
 from config.asgi import application
 from config.testing import app_client, socket_headers, socket_subprotocols
 from learning.models import (
@@ -107,6 +107,9 @@ class CourseApiTests(LearningFixture):
     def test_students_can_also_create_and_teach_their_own_courses(self):
         own = self.student_api.post("/api/learning/courses/", {"title": "Peer tutoring", "description": "Taught by a student"})
         self.assertEqual(own.status_code, 201)
+        audit = AuditEvent.objects.get(action="post:learning-courses")
+        self.assertEqual(audit.actor, self.student)
+        self.assertEqual(audit.status_code, 201)
         course_id = own.json()["course"]["id"]
         self.assertEqual(self.student_api.post(f"/api/learning/courses/{course_id}/lessons/", {"title": "Week 1"}).status_code, 201)
         self.assertEqual(self.student_api.get("/api/learning/courses/?scope=teaching").json()["courses"][0]["title"], "Peer tutoring")

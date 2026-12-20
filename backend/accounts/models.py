@@ -27,6 +27,27 @@ class Profile(models.Model):
         return f"{self.user} ({self.role})"
 
 
+class AuditEvent(models.Model):
+    """Minimal record of successful state-changing API requests."""
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="audit_events",
+    )
+    action = models.CharField(max_length=80)
+    resource_type = models.CharField(max_length=80)
+    resource_id = models.CharField(max_length=80, blank=True)
+    status_code = models.PositiveSmallIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [models.Index(fields=("actor", "-created_at"), name="audit_actor_time_idx")]
+
+
 def user_role(user):
     """Return the learning role for a user, creating the default profile when it is missing."""
     if not user or not user.is_authenticated:
