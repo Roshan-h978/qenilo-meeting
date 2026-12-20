@@ -23,8 +23,8 @@ def env_list(name, default=""):
 DEBUG = env_flag("DJANGO_DEBUG")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-change-before-deploy")
 GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
-XAI_API_KEY = os.getenv("XAI_API_KEY", "").strip()
-XAI_MODEL = os.getenv("XAI_MODEL", "grok-4.7").strip() or "grok-4.7"
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip() or "openai/gpt-oss-120b"
 STUN_SERVER_URLS = [url.strip() for url in os.getenv("STUN_SERVER_URLS", "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478").split(",") if url.strip()]
 TURN_URLS = [url.strip() for url in os.getenv("TURN_URLS", "").split(",") if url.strip()]
 TURN_SHARED_SECRET = os.getenv("TURN_SHARED_SECRET", "").strip()
@@ -73,6 +73,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.audit.AuditEventMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]

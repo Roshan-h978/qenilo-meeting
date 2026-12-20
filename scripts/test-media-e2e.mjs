@@ -62,14 +62,26 @@ async function receivedVideo(page, name) {
     frames: element.getVideoPlaybackQuality?.().totalVideoFrames ?? 0,
     audio: element.srcObject?.getAudioTracks().filter(track => track.readyState === 'live').length ?? 0,
   })), { timeout: 45000 }).toMatchObject({ audio: 1 });
-  await expect.poll(() => remote.evaluate(element => element.videoWidth), { timeout: 45000, message: 'Remote video should have a decoded size' }).toBeGreaterThan(0);
+  try {
+    await expect.poll(() => remote.evaluate(element => element.videoWidth), { timeout: 45000, message: 'Remote video should have a decoded size' }).toBeGreaterThan(0);
+  } catch (error) {
+    console.error('Call video diagnostics', JSON.stringify(await page.evaluate(() => ({
+      videos: [...document.querySelectorAll('video')].map(video => ({ label: video.getAttribute('aria-label'), width: video.videoWidth, readyState: video.readyState,
+        tracks: video.srcObject?.getVideoTracks().map(track => ({ readyState: track.readyState, enabled: track.enabled, muted: track.muted })) })),
+      peers: (window.qeniloTestPeers || []).map(peer => ({ state: peer.connectionState, ice: peer.iceConnectionState,
+        senders: peer.getSenders().map(sender => ({ kind: sender.track?.kind, readyState: sender.track?.readyState, enabled: sender.track?.enabled })),
+        receivers: peer.getReceivers().map(receiver => ({ kind: receiver.track.kind, readyState: receiver.track.readyState, muted: receiver.track.muted })) })),
+    }))));
+    throw error;
+  }
   await expect.poll(() => remote.evaluate(element => element.getVideoPlaybackQuality().totalVideoFrames), { timeout: 45000, message: 'Remote video should render frames' }).toBeGreaterThan(0);
 }
 
 async function testCalls() {
   browser = await chromium.launch({
     channel: 'chrome', headless: true,
-    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader'],
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader',
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
   });
   const hostContext = await browser.newContext();
   const studentContext = await browser.newContext();
@@ -137,7 +149,7 @@ async function testCalls() {
       ] } } });
     });
     await host.goto(origin + '/#/teach');
-    await host.getByRole('button', { name: 'Generate with Grok' }).click();
+    await host.getByRole('button', { name: 'Generate with AI' }).click();
     await expect(host.getByRole('button', { name: 'Check again' })).toBeVisible();
     aiAvailable = true;
     await host.getByRole('button', { name: 'Check again' }).click();
@@ -145,11 +157,11 @@ async function testCalls() {
     await host.getByLabel('Audience').fill('Students');
     await host.getByLabel('Number of lessons').selectOption('1');
     await host.getByRole('button', { name: 'Generate draft' }).click();
-    await expect(host.getByRole('heading', { name: 'Review Grok draft' })).toBeVisible();
+    await expect(host.getByRole('heading', { name: 'Review AI draft' })).toBeVisible();
     await host.getByLabel('Course title').fill('Reviewed AI course');
     await host.getByRole('button', { name: 'Save course draft' }).click();
     await expect(host.getByRole('heading', { name: 'Reviewed AI course' })).toBeVisible({ timeout: 30000 });
-    await host.getByRole('button', { name: 'Generate lessons with Grok' }).click();
+    await host.getByRole('button', { name: 'Generate lessons with AI' }).click();
     await host.getByLabel('Audience').fill('Students');
     await host.getByLabel('Number of lessons').selectOption('1');
     await host.getByRole('button', { name: 'Generate draft' }).click();
@@ -167,7 +179,11 @@ async function testCalls() {
     await student.getByText('Study with focus support', { exact: true }).waitFor();
     await student.getByRole('checkbox', { name: /I am 18 or over/ }).check();
     await student.getByRole('button', { name: 'Start lesson' }).click();
-    await expect(student.getByRole('progressbar')).toBeVisible({ timeout: 60000 });
+    try { await expect(student.getByRole('progressbar')).toBeVisible({ timeout: 60000 }); }
+    catch (error) {
+      console.error('Study focus diagnostic', JSON.stringify({ url: student.url(), body: (await student.locator('body').innerText()).slice(0, 1400) }));
+      throw error;
+    }
     await student.getByRole('button', { name: 'Skip calibration' }).click();
     await expect(student.getByText('Analysed on this device. No video is sent or saved.')).toBeVisible({ timeout: 30000 });
     await expect(student.getByRole('status').filter({ hasText: /Detector:/ })).toBeVisible();

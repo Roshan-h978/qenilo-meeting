@@ -103,11 +103,11 @@ Free plan limits: the Render service sleeps after 15 minutes without traffic (th
 
 The browser test uses simulated media for the two call participants. It cannot establish connectivity across separate networks or measure engagement accuracy. Those checks require consenting participants, separate devices and independently labeled observations.
 
-## Grok course drafting
+## Groq course drafting
 
-Set `XAI_API_KEY` in the backend environment or Render service environment. Create a key in the [xAI console](https://console.x.ai/). Never put the key in a `VITE_` variable or commit it. `XAI_MODEL` defaults to `grok-4.7` and can be changed to a model available to your account. `COURSE_AI_RATE` defaults to `5/hour` per signed-in account. Requests incur xAI charges. Configure a spending limit in the provider console.
+Set `GROQ_API_KEY` in the backend environment or Render service environment. Create a key in the [Groq Console](https://console.groq.com/keys). Keep it server-side: never put it in a `VITE_` variable or commit it. `GROQ_MODEL` defaults to `openai/gpt-oss-120b` and can be changed to a model enabled for your account. `COURSE_AI_RATE` defaults to `5/hour` per signed-in account. Requests may incur provider charges; set a usage limit in the provider console.
 
-In **Your courses**, choose **Generate with Grok** and enter a topic, audience and level. Review and edit the generated lessons, explanations and checkpoint answers before saving. New courses remain unpublished. The course editor also offers **Generate lessons with Grok** to append reviewed lessons. Add videos manually in the lesson editor. Prompts are sent to xAI, and generated content can contain errors. Without a key, the UI explains that generation is unavailable and manual course editing remains available.
+In **Your courses**, choose **Generate with AI** and enter a topic, audience and level. Review and edit the generated lessons, explanations and checkpoint answers before saving. New courses remain unpublished. The course editor also offers AI lesson generation to append reviewed lessons. Add videos manually in the lesson editor. Prompts are sent to Groq, and generated content can contain errors. Without a key, the UI explains that generation is unavailable and manual course editing remains available.
 
 ## Training the model
 

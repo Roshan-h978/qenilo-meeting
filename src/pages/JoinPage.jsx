@@ -17,8 +17,10 @@ export default function JoinPage({ code, username, defaultMicOn, defaultCameraOn
   const [cameraError, setCameraError] = useState('');
   const [guestName, setGuestName] = useState(() => { try { return localStorage.getItem('qenilo.guestName') || ''; } catch { return ''; } });
   const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState('');
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const streamTransferredRef = useRef(false);
   const inAppBrowser = typeof navigator !== 'undefined' && IN_APP_BROWSER.test(navigator.userAgent);
   const isGuest = !username;
 
@@ -49,7 +51,7 @@ export default function JoinPage({ code, username, defaultMicOn, defaultCameraOn
       .catch(() => { if (!cancelled) { setCameraError('Camera is blocked or not connected'); setCameraOn(false); } });
     return () => {
       cancelled = true;
-      streamRef.current?.getTracks().forEach(track => track.stop());
+      if (!streamTransferredRef.current) streamRef.current?.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     };
   }, [cameraOn]);
@@ -59,11 +61,21 @@ export default function JoinPage({ code, username, defaultMicOn, defaultCameraOn
     const name = guestName.trim();
     if (isGuest && !name) return;
     if (isGuest) { try { localStorage.setItem('qenilo.guestName', name); } catch { /* private browsing */ } }
-    streamRef.current?.getTracks().forEach(track => track.stop());
-    streamRef.current = null;
+    setJoinError('');
     setJoining(true);
+    let callStream;
     try {
-      await onJoin({ micOn, cameraOn, guestName: name });
+      const tracks = cameraOn ? (streamRef.current?.getVideoTracks().filter(track => track.readyState === 'live') || []) : [];
+      callStream = new MediaStream(tracks);
+      streamTransferredRef.current = true;
+      const joined = await onJoin({ micOn, cameraOn: tracks.some(track => track.kind === 'video'), guestName: name, stream: callStream });
+      if (joined === false) {
+        streamTransferredRef.current = false;
+        setJoinError('Could not join this meeting. Your camera preview is ready; try again.');
+      }
+    } catch {
+      streamTransferredRef.current = false;
+      setJoinError('Could not start your camera or microphone. Check your browser permissions and try again.');
     } finally {
       setJoining(false);
     }
@@ -118,6 +130,7 @@ export default function JoinPage({ code, username, defaultMicOn, defaultCameraOn
               <input value={guestName} onChange={event => setGuestName(event.target.value)} maxLength={40} required autoComplete="name" placeholder="How others will see you" autoFocus/>
             </label>}
             {isGuest && guestError && <p className="mt-join-error" role="alert">{guestError}</p>}
+            {joinError && <p className="mt-join-error" role="status">{joinError}</p>}
             <button type="submit" className="mt-primary mt-join-button" disabled={working || (isGuest && !guestName.trim())}>{working ? 'Joining…' : room?.isLocked ? 'Try to join' : 'Join now'}</button>
             {isGuest && <p className="mt-muted mt-join-signin">Have an account? <button type="button" className="mt-text-button" onClick={onSignIn}>Sign in instead</button></p>}
           </form>}

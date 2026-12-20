@@ -36,7 +36,7 @@ export default function TeachPage({ navigation, navigate, toast, onToast, startC
   };
 
   return <LearningShell navigation={navigation} activePage="teach" toast={toast}>
-    <PageTitle title="Your courses" description="Create lessons, add checkpoint questions, and see where students lose focus." actions={<><button className="learn-button" type="button" onClick={() => setAiOpen(true)}>Generate with Grok</button> <button className="learn-button is-primary" type="button" onClick={() => setCreating(true)}><Icon name="plus" size={16}/>New course</button></>}/>
+    <PageTitle title="Your courses" description="Create lessons, add checkpoint questions, and see where students lose focus." actions={<><button className="learn-button" type="button" onClick={() => setAiOpen(true)}>Generate with AI</button> <button className="learn-button is-primary" type="button" onClick={() => setCreating(true)}><Icon name="plus" size={16}/>New course</button></>}/>
     <ErrorNotice message={error} onRetry={reload}/>
     {loading && !data ? <Loading variant="cards"/> : courses.length ? <div className="course-grid">{courses.map(course => <CourseCard
       key={course.id}
@@ -49,7 +49,7 @@ export default function TeachPage({ navigation, navigate, toast, onToast, startC
         <label>Course title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={120} required autoFocus/></label>
         <label>Description<textarea value={description} onChange={event => setDescription(event.target.value)} maxLength={2000} rows={4} placeholder="What will students learn?"/></label>
         <ErrorNotice message={formError}/>
-        <div className="intervention-actions"><button className="learn-button is-primary" type="submit" disabled={busy || !title.trim()}>{busy ? 'Creating…' : 'Create course'}</button><button className="learn-button" type="button" disabled={busy} onClick={() => setAiOpen(true)}>Generate with Grok</button><button className="learn-button is-quiet" type="button" onClick={closeCreate}>Cancel</button></div>
+        <div className="intervention-actions"><button className="learn-button is-primary" type="submit" disabled={busy || !title.trim()}>{busy ? 'Creating…' : 'Create course'}</button><button className="learn-button" type="button" disabled={busy} onClick={() => setAiOpen(true)}>Generate with AI</button><button className="learn-button is-quiet" type="button" onClick={closeCreate}>Cancel</button></div>
       </form>
     </Modal>}
     {aiOpen && <CourseAIDraft onClose={() => setAiOpen(false)} onSaved={course => {
