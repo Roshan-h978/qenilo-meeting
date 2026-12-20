@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { api, upload } from '../lib/api.js';
 import { TeacherAssignments } from './teaching.jsx';
+import CourseAIDraft from './CourseAIDraft.jsx';
 import { clock, duration, EmptyState, ErrorNotice, LearningShell, Loading, Meta, Modal, PageTitle, percent, useApiData } from './ui.jsx';
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
@@ -272,6 +273,7 @@ export default function CourseEditorPage({ courseId, navigation, navigate, toast
   const { data, error, loading, reload } = useApiData(`/api/learning/courses/${courseId}/`);
   const stats = useApiData(`/api/learning/courses/${courseId}/analytics/`);
   const [adding, setAdding] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const course = data?.course;
   const lessonStats = Object.fromEntries((stats.data?.analytics.lessons ?? []).map(item => [item.id, item]));
   const totalSeconds = (stats.data?.analytics.lessons ?? []).reduce((sum, item) => sum + item.studySeconds, 0);
@@ -297,11 +299,12 @@ export default function CourseEditorPage({ courseId, navigation, navigate, toast
         <p>Students can optionally enable on-device face tracking when studying. Open Live class view for current estimates or a lesson’s engagement analytics for historical results. Estimates can be inaccurate and should be considered alongside student feedback.</p>
       </section>
       <section className="learn-panel" aria-labelledby="lessons-title">
-        <div className="panel-head"><h2 className="panel-title" id="lessons-title">Lessons</h2>{!adding && <button className="learn-button" type="button" onClick={() => setAdding(true)}><Icon name="plus" size={15}/>Add lesson</button>}</div>
+        <div className="panel-head"><h2 className="panel-title" id="lessons-title">Lessons</h2>{!adding && <div className="form-actions"><button className="learn-button" type="button" onClick={() => setAiOpen(true)}>Generate lessons with Grok</button><button className="learn-button" type="button" onClick={() => setAdding(true)}><Icon name="plus" size={15}/>Add lesson</button></div>}</div>
         {adding && <LessonForm courseId={courseId} onCancel={() => setAdding(false)} onSaved={message => { setAdding(false); onToast(message); refresh(); }}/>}
         {course.lessons.length === 0 && !adding ? <EmptyState icon="video" title="No lessons yet">Add a lesson with a video, notes and a few checkpoint questions.</EmptyState>
           : <ol className="editor-lessons">{course.lessons.map((lesson, index) => <LessonRow key={lesson.id} summary={lesson} index={index} analytics={lessonStats[lesson.id]} navigate={navigate} onChanged={refresh} onToast={onToast}/>)}</ol>}
       </section>
+      {aiOpen && <CourseAIDraft course={course} onClose={() => setAiOpen(false)} onSaved={() => { setAiOpen(false); onToast('Lessons added'); refresh(); }}/>}
       <TeacherAssignments course={course} onToast={onToast}/>
     </>}
   </LearningShell>;

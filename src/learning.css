@@ -290,6 +290,9 @@
 .learn-form label { display: flex; flex-direction: column; gap: 7px; color: var(--learn-soft, #c9c9c9); font-size: 13px; font-weight: 600; }
 .learn-form input:not([type='radio']):not([type='checkbox']), .learn-form textarea { width: 100%; padding: 11px 13px; border: 1px solid var(--q-line-strong); border-radius: 11px; background: #fff; color: var(--q-ink); font: inherit; font-size: 14px; font-weight: 400; }
 .learn-form textarea { resize: vertical; line-height: 1.55; }
+.learn-form select { width: 100%; padding: 11px 13px; border: 1px solid var(--q-line-strong); border-radius: 11px; background: #fff; color: var(--q-ink); font: inherit; }
+.ai-draft-lesson { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--q-line-strong); border-radius: 12px; }
+.ai-draft-lesson summary { cursor: pointer; font-weight: 600; }
 .learn-form input:focus, .learn-form textarea:focus { border-color: var(--q-blue); outline: none; }
 .learn-form input[type='file'] { padding: 9px; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 10px; }

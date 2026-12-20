@@ -33,3 +33,8 @@ class UploadThrottle(WriteRateThrottle):
 class DataExportThrottle(UserRateThrottle):
     """Exporting or deleting all of a student's data."""
     scope = "learning_data"
+
+
+class CourseAIThrottle(WriteRateThrottle):
+    """Limit paid course-generation requests per account."""
+    scope = "course_ai"

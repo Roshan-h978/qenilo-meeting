@@ -1,8 +1,11 @@
 from django.urls import path
 
-from learning import teaching_views, views
+from learning import ai_courses, teaching_views, views
 
 urlpatterns = [
+    path("courses/ai/", ai_courses.course_ai, name="learning-course-ai"),
+    path("courses/ai/save/", ai_courses.save_course_draft, name="learning-course-ai-save"),
+    path("courses/<int:course_id>/ai/save/", ai_courses.save_course_draft, name="learning-course-ai-append"),
     path("courses/", views.courses, name="learning-courses"),
     path("courses/<int:course_id>/", views.course_detail, name="learning-course-detail"),
     path("courses/<int:course_id>/enrollment/", views.enrollment, name="learning-enrollment"),

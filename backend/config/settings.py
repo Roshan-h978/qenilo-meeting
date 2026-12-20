@@ -23,6 +23,8 @@ def env_list(name, default=""):
 DEBUG = env_flag("DJANGO_DEBUG")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-change-before-deploy")
 GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+XAI_API_KEY = os.getenv("XAI_API_KEY", "").strip()
+XAI_MODEL = os.getenv("XAI_MODEL", "grok-4.7").strip()
 STUN_SERVER_URLS = [url.strip() for url in os.getenv("STUN_SERVER_URLS", "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478").split(",") if url.strip()]
 TURN_URLS = [url.strip() for url in os.getenv("TURN_URLS", "").split(",") if url.strip()]
 TURN_SHARED_SECRET = os.getenv("TURN_SHARED_SECRET", "").strip()
@@ -156,6 +158,7 @@ REST_FRAMEWORK = {
     # 0 uses the direct connection address and never trusts X-Forwarded-For.
     "NUM_PROXIES": int(os.getenv("NUM_PROXIES", "0")),
     "DEFAULT_THROTTLE_RATES": {
+        "course_ai": os.getenv("COURSE_AI_RATE", "5/hour"),
         "auth_login": os.getenv("AUTH_LOGIN_RATE", "5/min"),
         "auth_refresh": os.getenv("AUTH_REFRESH_RATE", "60/min"),
         "auth_register": os.getenv("AUTH_REGISTER_RATE", "5/hour"),

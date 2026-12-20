@@ -125,6 +125,31 @@ async function testCalls() {
     await student.getByRole('button', { name: /Turn on camera/ }).click();
     await receivedVideo(host, 'e2e_student');
     console.log('PASS remote camera off/on recovery');
+    await hostContext.route('**/api/learning/courses/ai/', route => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: { available: true } });
+      return route.fulfill({ json: { draft: { title: 'AI test course', description: 'A course draft.', lessons: [
+        { title: 'AI test lesson', notes: 'Lesson notes.', simplified_notes: 'Simple notes.', questions: [
+          { prompt: 'Choose the answer', choices: ['First', 'Second'], correct_index: 0, explanation: 'The first answer.' },
+        ] },
+      ] } } });
+    });
+    await host.goto(origin + '/#/teach');
+    await host.getByRole('button', { name: 'Generate with Grok' }).click();
+    await host.getByLabel('Topic or instructions').fill('Databases');
+    await host.getByLabel('Audience').fill('Students');
+    await host.getByLabel('Number of lessons').selectOption('1');
+    await host.getByRole('button', { name: 'Generate draft' }).click();
+    await expect(host.getByRole('heading', { name: 'Review Grok draft' })).toBeVisible();
+    await host.getByLabel('Course title').fill('Reviewed AI course');
+    await host.getByRole('button', { name: 'Save course draft' }).click();
+    await expect(host.getByRole('heading', { name: 'Reviewed AI course' })).toBeVisible({ timeout: 30000 });
+    await host.getByRole('button', { name: 'Generate lessons with Grok' }).click();
+    await host.getByLabel('Audience').fill('Students');
+    await host.getByLabel('Number of lessons').selectOption('1');
+    await host.getByRole('button', { name: 'Generate draft' }).click();
+    await host.getByRole('button', { name: 'Add lessons' }).click();
+    await expect(host.locator('.editor-lesson')).toHaveCount(2, { timeout: 30000 });
+    console.log('PASS reviewed AI draft creation and lesson append (mock provider)');
     await student.goto(origin + '/#/study/1');
     await student.getByText('Study without the camera', { exact: true }).click();
     await student.getByRole('button', { name: 'Start lesson' }).click();
